@@ -9,7 +9,6 @@ export type { ClinicUpgradeReason } from '@/components/billing/clinicUpgradeProm
 export {
   getClinicAddLocationUpgradeMessage,
   getClinicCrmUpgradeMessage,
-  getClinicDiscoverUpgradeMessage,
   getClinicGeneralMessagingUpgradeMessage,
   getClinicBulkOutreachUpgradeMessage,
   getClinicHiringInsightsUpgradeMessage,

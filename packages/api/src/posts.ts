@@ -1174,18 +1174,13 @@ export async function listClinicDiscoverJobPosts(
     (job) => !isViewerOwnClinicPost(job, viewerClinicId),
   );
   const locationMap = await fetchPostLocationMap(posts.map((post) => post.location_id));
-  const planMap = await getClinicPlanMap(
-    posts.map((post) => post.clinic_id).filter((id): id is string => Boolean(id)),
-  );
-  const sortedPosts = sortPostsByClinicPlanPriority(posts, planMap, (left, right) =>
-    right.created_at.localeCompare(left.created_at),
-  );
-  return sortedPosts.map((post) =>
-    attachPriorityListing(
-      attachPostLocation({ ...post, screening_questions: [] }, locationMap),
-      planMap,
-    ),
-  );
+  // Priority listings are removed, so order by recency only (no plan-based boost).
+  return [...posts]
+    .sort((left, right) => right.created_at.localeCompare(left.created_at))
+    .map((post) => ({
+      ...attachPostLocation({ ...post, screening_questions: [] }, locationMap),
+      has_priority_listing: false,
+    }));
 }
 
 export async function listClinicDiscoverShiftPosts(
@@ -1203,14 +1198,17 @@ export async function listClinicDiscoverShiftPosts(
     (shift) => !isViewerOwnClinicPost(shift, viewerClinicId),
   );
   const locationMap = await fetchPostLocationMap(posts.map((post) => post.location_id));
-  const planMap = await getClinicPlanMap(
-    posts.map((post) => post.clinic_id).filter((id): id is string => Boolean(id)),
-  );
-  return sortPostsByClinicPlanPriority(posts, planMap, (left, right) => {
-    const dateCompare = (left.shift_date ?? '\uffff').localeCompare(right.shift_date ?? '\uffff');
-    if (dateCompare !== 0) return dateCompare;
-    return left.created_at.localeCompare(right.created_at);
-  }).map((post) => attachPriorityListing(attachPostLocation(post, locationMap), planMap));
+  // Priority listings are removed, so order by date only (no plan-based boost).
+  return [...posts]
+    .sort((left, right) => {
+      const dateCompare = (left.shift_date ?? '\uffff').localeCompare(right.shift_date ?? '\uffff');
+      if (dateCompare !== 0) return dateCompare;
+      return left.created_at.localeCompare(right.created_at);
+    })
+    .map((post) => ({
+      ...attachPostLocation(post, locationMap),
+      has_priority_listing: false,
+    }));
 }
 
 export async function getClinicDiscoverJobPost(

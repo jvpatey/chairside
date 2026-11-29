@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   getClinicAddLocationUpgradeMessage,
   getClinicCrmUpgradeMessage,
-  getClinicDiscoverUpgradeMessage,
   getClinicGeneralMessagingUpgradeMessage,
   getClinicHiringInsightsUpgradeMessage,
   getClinicBulkOutreachUpgradeMessage,
@@ -19,7 +18,6 @@ describe('ClinicUpgradePrompt Phase B helpers', () => {
     expect(getClinicUpgradePromptTitle('screening')).toBe('Upgrade for screening');
     expect(getClinicUpgradePromptTitle('crm')).toBe('Upgrade for private notes');
     expect(getClinicUpgradePromptTitle('pdf_export')).toBe('Upgrade for PDF export');
-    expect(getClinicUpgradePromptTitle('discover')).toBe('Upgrade for Discover');
     expect(getClinicUpgradePromptTitle('general_messaging')).toBe('Upgrade for open inquiries');
     expect(getClinicUpgradePromptTitle('add_location')).toBe('Upgrade to add locations');
     expect(getClinicUpgradePromptTitle('hiring_insights')).toBe('Upgrade for hiring insights');
@@ -34,7 +32,6 @@ describe('ClinicUpgradePrompt Phase B helpers', () => {
     expect(getClinicScreeningUpgradeMessage('group')).toContain('Group Starter or Group Pro');
     expect(getClinicCrmUpgradeMessage('group')).toContain('Group Starter or Group Pro');
     expect(getClinicPdfExportUpgradeMessage('clinic')).toContain('Starter or Pro');
-    expect(getClinicDiscoverUpgradeMessage('clinic')).toContain('Starter or Pro');
     expect(getClinicGeneralMessagingUpgradeMessage('group')).toContain('Group Pro');
     expect(getClinicGeneralMessagingUpgradeMessage('clinic')).toContain('already message applicants');
     expect(getClinicGeneralMessagingUpgradeMessage('clinic')).toContain('Clinic Pro');

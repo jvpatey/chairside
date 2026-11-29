@@ -30,8 +30,6 @@ export type ClinicApplicationReturnTarget =
   | 'messages-tab'
   | 'fill-ins-tab'
   | FillInReturnTarget;
-export type ClinicDiscoverTabParam = 'roles' | 'fill-ins';
-export type ClinicDiscoverReturnTarget = 'postings-tab' | 'fill-ins-tab';
 export type PostingsTabParam = 'roles' | 'fill-ins';
 export type DashboardOverviewParam = 'roles' | 'fill-ins' | 'applications';
 export type WorkerBrowseTabParam = 'roles' | 'fill-ins';
@@ -192,7 +190,6 @@ export const CLINIC_POST_JOB: Href = '/(clinic-tabs)/post-job' as Href;
 export const CLINIC_POST_SHIFT: Href = '/(clinic-tabs)/post-shift' as Href;
 export const CLINIC_POSTINGS: Href = '/(clinic-tabs)/postings' as Href;
 export const CLINIC_FILL_INS: Href = '/(clinic-tabs)/fill-ins' as Href;
-export const CLINIC_DISCOVER: Href = '/(clinic-tabs)/discover' as Href;
 export const CLINIC_OPEN_INQUIRY_CANDIDATES: Href = '/(clinic-tabs)/open-inquiry-candidates' as Href;
 export const CLINIC_APPLICATIONS: Href = '/(clinic-tabs)/applications' as Href;
 export const CLINIC_PROFILE: Href = '/(clinic-tabs)/profile' as Href;
@@ -277,68 +274,6 @@ export function navigateToClinicProfileHub(nav: RouterReplace) {
   nav.replace(CLINIC_PROFILE);
 }
 
-export function getClinicDiscoverRoute(
-  tab?: ClinicDiscoverTabParam,
-  returnTo?: ClinicDiscoverReturnTarget,
-): Href {
-  const params: Record<string, string> = {};
-  if (tab) params.tab = tab;
-  if (returnTo) params.returnTo = returnTo;
-  if (Object.keys(params).length > 0) {
-    return { pathname: '/(clinic-tabs)/discover', params } as Href;
-  }
-  return CLINIC_DISCOVER;
-}
-
-export function navigateAfterClinicDiscover(
-  router: { replace: (href: Href) => void; back: () => void; canGoBack?: () => boolean },
-  returnTo?: string,
-  tab?: ClinicDiscoverTabParam,
-) {
-  if (returnTo === 'fill-ins-tab') {
-    router.replace(CLINIC_FILL_INS);
-    return;
-  }
-  if (returnTo === 'postings-tab') {
-    router.replace(CLINIC_POSTINGS);
-    return;
-  }
-  if (tab === 'fill-ins') {
-    router.replace(CLINIC_FILL_INS);
-    return;
-  }
-  if (router.canGoBack?.()) {
-    router.back();
-    return;
-  }
-  router.replace(CLINIC_POSTINGS);
-}
-
-export function getClinicDiscoverJobDetailRoute(jobId: string): Href {
-  return {
-    pathname: '/(clinic-tabs)/discover/job/[id]',
-    params: { id: jobId },
-  } as Href;
-}
-
-export function getClinicDiscoverShiftDetailRoute(shiftId: string): Href {
-  return {
-    pathname: '/(clinic-tabs)/discover/shift/[id]',
-    params: { id: shiftId },
-  } as Href;
-}
-
-export function getClinicDiscoverClinicProfileRoute(
-  clinicId: string,
-  options?: { fromJobId?: string; fromShiftId?: string },
-): Href {
-  return buildDynamicHref('/(clinic-tabs)/clinic/[clinicId]', {
-    clinicId,
-    fromJobId: options?.fromJobId,
-    fromShiftId: options?.fromShiftId,
-  });
-}
-
 export function getClinicPostingsRoute(tab?: PostingsTabParam): Href {
   if (tab === 'fill-ins') {
     return CLINIC_FILL_INS;
@@ -420,8 +355,6 @@ export function getTabRootHref(tabName: string, role: TabAtmosphereRole): Href |
         return CLINIC_APPLICATIONS;
       case 'fill-ins':
         return CLINIC_FILL_INS;
-      case 'discover':
-        return getClinicDiscoverRoute();
       case 'calendar':
         return getClinicCalendarSidebarRoute();
       case 'messages':
@@ -1106,7 +1039,6 @@ const NOTIFICATION_TAB_ROOT_ROUTES = new Set([
   '/(clinic-tabs)',
   '/(clinic-tabs)/postings',
   '/(clinic-tabs)/fill-ins',
-  '/(clinic-tabs)/discover',
   '/(clinic-tabs)/applications',
   '/(clinic-tabs)/calendar',
   '/(clinic-tabs)/messages',

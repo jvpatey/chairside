@@ -46,7 +46,6 @@ export function useClinicUpgradePrompt() {
   const showBulkOutreachUpgrade = useCallback(() => setReason('bulk_outreach'), []);
   const showCrmUpgrade = useCallback(() => setReason('crm'), []);
   const showPdfExportUpgrade = useCallback(() => setReason('pdf_export'), []);
-  const showDiscoverUpgrade = useCallback(() => setReason('discover'), []);
   const showGeneralMessagingUpgrade = useCallback(() => setReason('general_messaging'), []);
   const showAddLocationUpgrade = useCallback(() => setReason('add_location'), []);
 
@@ -71,8 +70,6 @@ export function useClinicUpgradePrompt() {
       setReason('crm');
     } else if (normalized.includes('pdf')) {
       setReason('pdf_export');
-    } else if (normalized.includes('discover')) {
-      setReason('discover');
     } else if (
       normalized.includes('general candidate messaging') ||
       normalized.includes('open inquiries require')
@@ -162,7 +159,6 @@ export function useClinicUpgradePrompt() {
     showBulkOutreachUpgrade,
     showCrmUpgrade,
     showPdfExportUpgrade,
-    showDiscoverUpgrade,
     showGeneralMessagingUpgrade,
     showAddLocationUpgrade,
     handleBillingError,

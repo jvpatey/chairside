@@ -14,7 +14,6 @@ export type ClinicUpgradeReason =
   | 'screening_cap'
   | 'crm'
   | 'pdf_export'
-  | 'discover'
   | 'general_messaging'
   | 'add_location'
   | 'hiring_insights'
@@ -101,12 +100,6 @@ export function getClinicPdfExportUpgradeMessage(
   return `Application PDF export is available on ${paidPlanLabel(planFamily)} plans.`;
 }
 
-export function getClinicDiscoverUpgradeMessage(
-  planFamily: ClinicPlanFamily = 'clinic',
-): string {
-  return `Clinic Discover is available on ${paidPlanLabel(planFamily)} plans.`;
-}
-
 export function getClinicGeneralMessagingUpgradeMessage(
   planFamily: ClinicPlanFamily = 'clinic',
 ): string {
@@ -146,8 +139,6 @@ export function getClinicUpgradePromptTitle(reason: ClinicUpgradeReason): string
       return 'Upgrade for private notes';
     case 'pdf_export':
       return 'Upgrade for PDF export';
-    case 'discover':
-      return 'Upgrade for Discover';
     case 'general_messaging':
       return 'Upgrade for open inquiries';
     case 'add_location':
@@ -185,8 +176,6 @@ export function getClinicUpgradePromptMessage(
       return getClinicCrmUpgradeMessage(planFamily);
     case 'pdf_export':
       return getClinicPdfExportUpgradeMessage(planFamily);
-    case 'discover':
-      return getClinicDiscoverUpgradeMessage(planFamily);
     case 'general_messaging':
       return getClinicGeneralMessagingUpgradeMessage(planFamily);
     case 'add_location':

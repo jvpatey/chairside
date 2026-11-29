@@ -42,7 +42,6 @@ function ClinicTabNavigator() {
             ),
           }}
         />
-        <Tabs.Screen name="discover" options={hiddenTabScreenOptions} />
         <Tabs.Screen name="applications" options={hiddenTabScreenOptions} />
         <Tabs.Screen
           name="fill-ins"

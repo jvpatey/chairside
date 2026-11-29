@@ -30,8 +30,9 @@ export const SUPPORT_PAGE_CONTENT: LegalPageContent = {
     {
       title: 'Billing',
       bullets: [
-        'Worker accounts are free. Clinic and group paid plans are managed under Profile → Billing by the account owner.',
-        'iOS subscriptions are billed through the App Store. Web subscriptions are billed through Stripe.',
+        'Worker accounts are free, and posting roles is free. There is no subscription. Clinic and group owners buy fill-in credits under Profile → Fill-in credits.',
+        'If you close a live fill-in within 15 minutes of it going live, the credit is returned to your balance.',
+        'iOS purchases are billed through the App Store. Web purchases are billed through Stripe.',
       ],
     },
     {

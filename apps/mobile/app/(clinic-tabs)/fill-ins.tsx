@@ -25,6 +25,11 @@ import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
 import { ClinicLocationScopeSwitcher } from '@/components/clinic/ClinicLocationScopeSwitcher';
+import {
+  ClinicNearbyToggle,
+  type ClinicListingScope,
+} from '@/components/clinic/ClinicNearbyToggle';
+import { ClinicNearbyListings } from '@/components/clinic/ClinicNearbyListings';
 import { FillInApplicantCard } from '@/components/clinic/FillInApplicantCard';
 import { ListSearchFilterRow } from '@/components/ui/ListSearchFilterRow';
 import { FillInPostingCard } from '@/components/clinic/FillInPostingCard';
@@ -37,6 +42,7 @@ import { DashboardQuickActionsRow } from '@/components/dashboard/DashboardQuickA
 import { DashboardSectionHeader } from '@/components/dashboard/DashboardSectionHeader';
 import { AnimateHeight } from '@/components/ui/AnimateHeight';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { FadeSwap } from '@/components/ui/FadeSwap';
 import { FormSuccessBanner } from '@/components/ui/FormSuccessBanner';
 import { PageLoadingList } from '@/components/ui/PageLoadingState';
 import { FileTabWell } from '@/components/dashboard/FileTabWell';
@@ -47,6 +53,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useClinicProfile } from '@/contexts/ClinicProfileContext';
 import { useFillInPending } from '@/contexts/FillInPendingContext';
 import { useClinicActingContext } from '@/hooks/useClinicActingContext';
+import { useClinicNearbyListings } from '@/hooks/useClinicNearbyListings';
 import { useClinicUpgradePrompt } from '@/hooks/useClinicUpgradePrompt';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { useHiringCelebration } from '@/hooks/useHiringCelebration';
@@ -129,6 +136,9 @@ export default function ClinicFillInsScreen() {
     fillInGate.locationId,
     fillInGate.enabled,
   );
+  const [listScope, setListScope] = useState<ClinicListingScope>('mine');
+  const nearby = useClinicNearbyListings('fill-ins', listScope === 'nearby');
+  const reloadNearby = nearby.reload;
   const [coverRequests, setCoverRequests] = useState<FillInCoverRequest[]>([]);
   const [shifts, setShifts] = useState<ShiftPost[]>([]);
   const [pendingCounts, setPendingCounts] = useState<Record<string, number>>({});
@@ -258,8 +268,7 @@ export default function ClinicFillInsScreen() {
   );
 
   const filteredConfirmedRows = useMemo(
-    () =>
-      confirmedRows.filter((row) => matchesConfirmedFillInSearch(row, coverSearchQuery)),
+    () => confirmedRows.filter((row) => matchesConfirmedFillInSearch(row, coverSearchQuery)),
     [confirmedRows, coverSearchQuery],
   );
 
@@ -420,7 +429,12 @@ export default function ClinicFillInsScreen() {
   }, [params.date, params.mode]);
 
   useRefreshOnFocus(load);
-  const { refreshing, onRefresh } = usePullToRefresh(load);
+  // Pull-to-refresh reloads whichever list is showing.
+  const refreshActiveList = useCallback(
+    () => (listScope === 'nearby' ? reloadNearby() : load()),
+    [listScope, load, reloadNearby],
+  );
+  const { refreshing, onRefresh } = usePullToRefresh(refreshActiveList);
 
   const guardPosting = (target: Href) => {
     guardClinicPosting({
@@ -457,7 +471,8 @@ export default function ClinicFillInsScreen() {
         refreshing={refreshing}
         onRefresh={onRefresh}
         refreshAccent="secondary"
-        scopeAccessory={<ClinicLocationScopeSwitcher />}>
+        scopeAccessory={<ClinicLocationScopeSwitcher />}
+      >
         <PageLoadingList message="Loading fill-ins…" />
       </Screen>
     );
@@ -472,13 +487,11 @@ export default function ClinicFillInsScreen() {
         refreshing={refreshing}
         onRefresh={onRefresh}
         refreshAccent="secondary"
-        scopeAccessory={<ClinicLocationScopeSwitcher />}>
+        scopeAccessory={<ClinicLocationScopeSwitcher />}
+      >
         <View style={styles.wrap}>
           {loadError ? (
-            <DashboardErrorBanner
-              message="Could not load fill-ins."
-              onRetry={() => void load()}
-            />
+            <DashboardErrorBanner message="Could not load fill-ins." onRetry={() => void load()} />
           ) : null}
           {postedNotice ? (
             <FormSuccessBanner message="Fill-in posted — texts are going out to matching professionals." />
@@ -496,6 +509,19 @@ export default function ClinicFillInsScreen() {
             ]}
           />
 
+          <ClinicNearbyToggle
+            selected={listScope}
+            onChange={setListScope}
+            mineLabel="Your fill-ins"
+            otherLabel="Other clinics"
+            accent="secondary"
+          />
+
+          <FadeSwap swapKey={listScope}>
+          {listScope === 'nearby' ? (
+            <ClinicNearbyListings kind="fill-ins" nearby={nearby} />
+          ) : (
+          <>
           {fillInState && fillInGate.enabled ? (
             <FillInBalanceCard
               state={fillInState}
@@ -507,189 +533,261 @@ export default function ClinicFillInsScreen() {
           ) : null}
 
           <ResponsiveColumns breakpoint="wide" stretch={equalEmptyColumns}>
-          <View
-            style={[
-              styles.desktopFillInsColumn,
-              equalEmptyColumns ? styles.desktopFillInsColumnWide : null,
-              !isWide ? styles.stackOrderFillIns : null,
-            ]}>
-          <View style={[styles.section, equalEmptyColumns ? styles.sectionWide : null]}>
-            <DashboardSectionHeader
-              title={sectionTitleWithCount('Your fill-ins', activeFillInCount)}
-            />
-            <AnimateHeight
-              enabled={isWide && !equalEmptyColumns}
-              style={[styles.columnPanel, equalEmptyColumns ? styles.columnPanelWide : null]}>
-              {shifts.length === 0 ? (
-                <View
-                  style={[
-                    styles.columnPanelBody,
-                    equalEmptyColumns ? styles.columnPanelBodyWide : null,
-                  ]}>
-                  <EmptyState
-                    embedded
-                    fill={equalEmptyColumns}
-                    icon={FILL_IN_ICON.outline}
-                    title="No fill-ins yet"
-                    message="Post a fill-in and we’ll text matching professionals right away. Cover requests show up here — and in a text you can accept from."
-                    ctaLabel={
-                      isProfileComplete && !fillInLimitReached ? 'Post fill-in' : undefined
-                    }
-                    onCtaPress={
-                      isProfileComplete && !fillInLimitReached ? handlePostFillInPress : undefined
-                    }
-                    ctaAccent="secondary"
-                  />
-                </View>
-              ) : (
-                <>
-                  <ListSearchFilterRow
-                    value={shiftSearchQuery}
-                    onChange={setShiftSearchQuery}
-                    placeholder="Search date or role type"
-                    accessibilityLabel="Search fill-ins"
-                    filter={
-                      <ShiftPostingFilters
-                        statusOptions={
-                          fillInsListMode === 'history'
-                            ? HISTORY_SHIFT_STATUS_FILTER_OPTIONS
+            <View
+              style={[
+                styles.desktopFillInsColumn,
+                equalEmptyColumns ? styles.desktopFillInsColumnWide : null,
+                !isWide ? styles.stackOrderFillIns : null,
+              ]}
+            >
+              <View style={[styles.section, equalEmptyColumns ? styles.sectionWide : null]}>
+                <DashboardSectionHeader
+                  title={sectionTitleWithCount('Your fill-ins', activeFillInCount)}
+                />
+                <AnimateHeight
+                  enabled={isWide && !equalEmptyColumns}
+                  style={[styles.columnPanel, equalEmptyColumns ? styles.columnPanelWide : null]}
+                >
+                  {shifts.length === 0 ? (
+                    <View
+                      style={[
+                        styles.columnPanelBody,
+                        equalEmptyColumns ? styles.columnPanelBodyWide : null,
+                      ]}
+                    >
+                      <EmptyState
+                        embedded
+                        fill={equalEmptyColumns}
+                        icon={FILL_IN_ICON.outline}
+                        title="No fill-ins yet"
+                        message="Post a fill-in and we’ll text matching professionals right away. Cover requests show up here — and in a text you can accept from."
+                        ctaLabel={
+                          isProfileComplete && !fillInLimitReached ? 'Post fill-in' : undefined
+                        }
+                        onCtaPress={
+                          isProfileComplete && !fillInLimitReached
+                            ? handlePostFillInPress
                             : undefined
                         }
-                        includeStatusInSheet={fillInsListMode === 'history'}
-                        includeDateInSheet={fillInsListMode === 'history'}
-                        defaults={
-                          fillInsListMode === 'history'
-                            ? {
-                                statusFilter: 'all',
-                                roleTypeFilter: 'all',
-                                shiftDateFilter: 'all',
-                                sort: DEFAULT_CLINIC_FILL_IN_SORT,
-                              }
-                            : {
-                                statusFilter: 'open',
-                                roleTypeFilter: 'all',
-                                shiftDateFilter: 'all',
-                                sort: DEFAULT_CLINIC_FILL_IN_SORT,
-                              }
-                        }
-                        statusFilter={shiftStatusFilter}
-                        roleTypeFilter={shiftRoleTypeFilter}
-                        shiftDateFilter={shiftDateFilter}
-                        sort={shiftSort}
-                        onStatusChange={setShiftStatusFilter}
-                        onRoleTypeChange={setShiftRoleTypeFilter}
-                        onShiftDateChange={setShiftDateFilter}
-                        onSortChange={setShiftSort}
+                        ctaAccent="secondary"
                       />
-                    }
-                  />
-                  <FileTabWell
-                    tabs={fillInsListTabs}
-                    selected={fillInsListMode}
-                    onSelect={handleFillInsListModeChange}>
-                    <Animated.View
-                      key={fillInsListMode}
-                      entering={LIST_BODY_ENTER}
-                      exiting={LIST_BODY_EXIT}>
-                      {filteredShifts.length === 0 ? (
+                    </View>
+                  ) : (
+                    <>
+                      <ListSearchFilterRow
+                        value={shiftSearchQuery}
+                        onChange={setShiftSearchQuery}
+                        placeholder="Search date or role type"
+                        accessibilityLabel="Search fill-ins"
+                        filter={
+                          <ShiftPostingFilters
+                            statusOptions={
+                              fillInsListMode === 'history'
+                                ? HISTORY_SHIFT_STATUS_FILTER_OPTIONS
+                                : undefined
+                            }
+                            includeStatusInSheet={fillInsListMode === 'history'}
+                            includeDateInSheet={fillInsListMode === 'history'}
+                            defaults={
+                              fillInsListMode === 'history'
+                                ? {
+                                    statusFilter: 'all',
+                                    roleTypeFilter: 'all',
+                                    shiftDateFilter: 'all',
+                                    sort: DEFAULT_CLINIC_FILL_IN_SORT,
+                                  }
+                                : {
+                                    statusFilter: 'open',
+                                    roleTypeFilter: 'all',
+                                    shiftDateFilter: 'all',
+                                    sort: DEFAULT_CLINIC_FILL_IN_SORT,
+                                  }
+                            }
+                            statusFilter={shiftStatusFilter}
+                            roleTypeFilter={shiftRoleTypeFilter}
+                            shiftDateFilter={shiftDateFilter}
+                            sort={shiftSort}
+                            onStatusChange={setShiftStatusFilter}
+                            onRoleTypeChange={setShiftRoleTypeFilter}
+                            onShiftDateChange={setShiftDateFilter}
+                            onSortChange={setShiftSort}
+                          />
+                        }
+                      />
+                      <FileTabWell
+                        tabs={fillInsListTabs}
+                        selected={fillInsListMode}
+                        onSelect={handleFillInsListModeChange}
+                      >
+                        <Animated.View
+                          key={fillInsListMode}
+                          entering={LIST_BODY_ENTER}
+                          exiting={LIST_BODY_EXIT}
+                        >
+                          {filteredShifts.length === 0 ? (
+                            <View
+                              style={[
+                                styles.columnPanelBody,
+                                equalEmptyColumns ? styles.columnPanelBodyWide : null,
+                              ]}
+                            >
+                              <EmptyState
+                                embedded
+                                fill={equalEmptyColumns}
+                                icon="filter-outline"
+                                title={
+                                  hasShiftSearch || hasShiftFilters
+                                    ? 'No fill-ins match your search'
+                                    : fillInsListMode === 'history'
+                                      ? 'No past fill-ins'
+                                      : 'No active fill-ins'
+                                }
+                                message={
+                                  hasShiftSearch || hasShiftFilters
+                                    ? 'Try a different search or filter, or post a new fill-in shift.'
+                                    : fillInsListMode === 'history'
+                                      ? 'Past, filled, and closed fill-ins will appear here.'
+                                      : 'Try a different filter or post a new fill-in shift.'
+                                }
+                              />
+                            </View>
+                          ) : (
+                            <View style={styles.list}>
+                              <StaggeredList>
+                                {filteredShifts.map((shift) => (
+                                  <FillInPostingCard
+                                    key={shift.id}
+                                    shift={shift}
+                                    pendingRequestCount={pendingCounts[shift.id] ?? 0}
+                                    applicationCount={applicationCounts[shift.id] ?? 0}
+                                    viewCount={viewCounts[shift.id] ?? 0}
+                                    clinicId={clinicId ?? undefined}
+                                    returnTo="fill-ins-tab"
+                                    expanded={expandedShiftId === shift.id}
+                                    onExpandChange={(next) =>
+                                      setExpandedShiftId(next ? shift.id : null)
+                                    }
+                                    onShiftUpdated={(updated) => {
+                                      setShifts((current) =>
+                                        current.map((row) =>
+                                          row.id === updated.id ? updated : row,
+                                        ),
+                                      );
+                                      void refreshBilling();
+                                    }}
+                                    onShiftDeleted={() => {
+                                      setShifts((current) =>
+                                        current.filter((row) => row.id !== shift.id),
+                                      );
+                                      setExpandedShiftId((current) =>
+                                        current === shift.id ? null : current,
+                                      );
+                                      void refreshBilling();
+                                    }}
+                                  />
+                                ))}
+                              </StaggeredList>
+                            </View>
+                          )}
+                        </Animated.View>
+                      </FileTabWell>
+                    </>
+                  )}
+                </AnimateHeight>
+              </View>
+            </View>
+
+            <View
+              style={[
+                styles.section,
+                equalEmptyColumns ? styles.sectionWide : null,
+                !isWide ? styles.stackOrderNeeds : null,
+              ]}
+            >
+              <DashboardSectionHeader title="Coverage" />
+              <AnimateHeight
+                enabled={isWide && !equalEmptyColumns}
+                style={[styles.columnPanel, equalEmptyColumns ? styles.columnPanelWide : null]}
+              >
+                <FileTabWell
+                  tabs={coveragePanelTabs}
+                  selected={coveragePanelMode}
+                  onSelect={handleCoveragePanelModeChange}
+                >
+                  <Animated.View
+                    key={coveragePanelMode}
+                    entering={LIST_BODY_ENTER}
+                    exiting={LIST_BODY_EXIT}
+                  >
+                    {coveragePanelMode === 'requests' ? (
+                      coverRequests.length === 0 ? (
                         <View
                           style={[
                             styles.columnPanelBody,
                             equalEmptyColumns ? styles.columnPanelBodyWide : null,
-                          ]}>
+                          ]}
+                        >
                           <EmptyState
                             embedded
                             fill={equalEmptyColumns}
-                            icon="filter-outline"
-                            title={
-                              hasShiftSearch || hasShiftFilters
-                                ? 'No fill-ins match your search'
-                                : fillInsListMode === 'history'
-                                  ? 'No past fill-ins'
-                                  : 'No active fill-ins'
-                            }
-                            message={
-                              hasShiftSearch || hasShiftFilters
-                                ? 'Try a different search or filter, or post a new fill-in shift.'
-                                : fillInsListMode === 'history'
-                                  ? 'Past, filled, and closed fill-ins will appear here.'
-                                  : 'Try a different filter or post a new fill-in shift.'
-                            }
+                            icon="mail-outline"
+                            title="No cover requests yet"
+                            message="When a professional replies YES or requests cover, they appear here. You’ll also get a text to accept or decline."
                           />
                         </View>
                       ) : (
                         <View style={styles.list}>
-                          <StaggeredList>
-                            {filteredShifts.map((shift) => (
-                              <FillInPostingCard
-                                key={shift.id}
-                                shift={shift}
-                                pendingRequestCount={pendingCounts[shift.id] ?? 0}
-                                applicationCount={applicationCounts[shift.id] ?? 0}
-                                viewCount={viewCounts[shift.id] ?? 0}
-                                clinicId={clinicId ?? undefined}
-                                returnTo="fill-ins-tab"
-                                expanded={expandedShiftId === shift.id}
-                                onExpandChange={(next) => setExpandedShiftId(next ? shift.id : null)}
-                                onShiftUpdated={(updated) => {
-                                  setShifts((current) =>
-                                    current.map((row) => (row.id === updated.id ? updated : row)),
-                                  );
-                                  void refreshBilling();
-                                }}
-                                onShiftDeleted={() => {
-                                  setShifts((current) =>
-                                    current.filter((row) => row.id !== shift.id),
-                                  );
-                                  setExpandedShiftId((current) =>
-                                    current === shift.id ? null : current,
-                                  );
-                                  void refreshBilling();
-                                }}
+                          <ListSearchFilterRow
+                            value={coverSearchQuery}
+                            onChange={setCoverSearchQuery}
+                            placeholder="Search applicant name"
+                            accessibilityLabel="Search cover requests"
+                          />
+                          {filteredCoverRequests.length === 0 ? (
+                            <View
+                              style={[
+                                styles.columnPanelBody,
+                                equalEmptyColumns ? styles.columnPanelBodyWide : null,
+                              ]}
+                            >
+                              <EmptyState
+                                embedded
+                                fill={equalEmptyColumns}
+                                icon="search-outline"
+                                title="No matching cover requests"
+                                message="Try a different search term."
                               />
-                            ))}
-                          </StaggeredList>
+                            </View>
+                          ) : (
+                            <StaggeredList>
+                              {filteredCoverRequests.map((request) => (
+                                <FillInApplicantCard
+                                  key={request.id}
+                                  application={request}
+                                  clinicId={clinicId ?? ''}
+                                  returnTo="fill-ins-tab"
+                                  hasUnreadMessages={Boolean(unreadMap[request.id])}
+                                  onUpdated={() => void load()}
+                                  onConfirmed={(payload) => showCelebration(payload)}
+                                />
+                              ))}
+                            </StaggeredList>
+                          )}
                         </View>
-                      )}
-                    </Animated.View>
-                  </FileTabWell>
-                </>
-              )}
-            </AnimateHeight>
-          </View>
-          </View>
-
-          <View
-            style={[
-              styles.section,
-              equalEmptyColumns ? styles.sectionWide : null,
-              !isWide ? styles.stackOrderNeeds : null,
-            ]}>
-            <DashboardSectionHeader title="Coverage" />
-            <AnimateHeight
-              enabled={isWide && !equalEmptyColumns}
-              style={[styles.columnPanel, equalEmptyColumns ? styles.columnPanelWide : null]}>
-              <FileTabWell
-                tabs={coveragePanelTabs}
-                selected={coveragePanelMode}
-                onSelect={handleCoveragePanelModeChange}>
-                <Animated.View
-                  key={coveragePanelMode}
-                  entering={LIST_BODY_ENTER}
-                  exiting={LIST_BODY_EXIT}>
-                  {coveragePanelMode === 'requests' ? (
-                    coverRequests.length === 0 ? (
+                      )
+                    ) : confirmedRows.length === 0 ? (
                       <View
                         style={[
                           styles.columnPanelBody,
                           equalEmptyColumns ? styles.columnPanelBodyWide : null,
-                        ]}>
+                        ]}
+                      >
                         <EmptyState
                           embedded
                           fill={equalEmptyColumns}
-                          icon="mail-outline"
-                          title="No cover requests yet"
-                          message="When a professional replies YES or requests cover, they appear here. You’ll also get a text to accept or decline."
+                          icon="checkmark-circle-outline"
+                          title="No confirmed fill-ins yet"
+                          message="When you confirm a cover request, the upcoming shift will appear here."
                         />
                       </View>
                     ) : (
@@ -697,114 +795,65 @@ export default function ClinicFillInsScreen() {
                         <ListSearchFilterRow
                           value={coverSearchQuery}
                           onChange={setCoverSearchQuery}
-                          placeholder="Search applicant name"
-                          accessibilityLabel="Search cover requests"
+                          placeholder="Search worker name"
+                          accessibilityLabel="Search confirmed fill-ins"
                         />
-                        {filteredCoverRequests.length === 0 ? (
+                        {filteredConfirmedRows.length === 0 ? (
                           <View
                             style={[
                               styles.columnPanelBody,
                               equalEmptyColumns ? styles.columnPanelBodyWide : null,
-                            ]}>
+                            ]}
+                          >
                             <EmptyState
                               embedded
                               fill={equalEmptyColumns}
                               icon="search-outline"
-                              title="No matching cover requests"
-                              message="Try a different search term."
+                              title={
+                                hasCoverSearch
+                                  ? 'No matching confirmed fill-ins'
+                                  : 'No confirmed fill-ins yet'
+                              }
+                              message={
+                                hasCoverSearch
+                                  ? 'Try a different search term.'
+                                  : 'When you confirm a cover request, the upcoming shift will appear here.'
+                              }
                             />
                           </View>
                         ) : (
                           <StaggeredList>
-                            {filteredCoverRequests.map((request) => (
-                              <FillInApplicantCard
-                                key={request.id}
-                                application={request}
+                            {filteredConfirmedRows.map((row) => (
+                              <ConfirmedFillInCard
+                                key={row.applicationId}
                                 clinicId={clinicId ?? ''}
+                                workerName={row.workerName}
+                                workerPhotoStoragePath={row.workerPhotoStoragePath}
+                                shiftDate={row.shiftDate}
+                                startTime={row.startTime}
+                                endTime={row.endTime}
+                                applicationId={row.applicationId}
+                                shiftPostId={row.shiftPostId}
                                 returnTo="fill-ins-tab"
-                                hasUnreadMessages={Boolean(unreadMap[request.id])}
+                                expanded={expandedConfirmedId === row.applicationId}
+                                onExpandChange={(next) =>
+                                  setExpandedConfirmedId(next ? row.applicationId : null)
+                                }
                                 onUpdated={() => void load()}
-                                onConfirmed={(payload) => showCelebration(payload)}
                               />
                             ))}
                           </StaggeredList>
                         )}
                       </View>
-                    )
-                  ) : confirmedRows.length === 0 ? (
-                    <View
-                      style={[
-                        styles.columnPanelBody,
-                        equalEmptyColumns ? styles.columnPanelBodyWide : null,
-                      ]}>
-                      <EmptyState
-                        embedded
-                        fill={equalEmptyColumns}
-                        icon="checkmark-circle-outline"
-                        title="No confirmed fill-ins yet"
-                        message="When you confirm a cover request, the upcoming shift will appear here."
-                      />
-                    </View>
-                  ) : (
-                    <View style={styles.list}>
-                      <ListSearchFilterRow
-                        value={coverSearchQuery}
-                        onChange={setCoverSearchQuery}
-                        placeholder="Search worker name"
-                        accessibilityLabel="Search confirmed fill-ins"
-                      />
-                      {filteredConfirmedRows.length === 0 ? (
-                        <View
-                          style={[
-                            styles.columnPanelBody,
-                            equalEmptyColumns ? styles.columnPanelBodyWide : null,
-                          ]}>
-                          <EmptyState
-                            embedded
-                            fill={equalEmptyColumns}
-                            icon="search-outline"
-                            title={
-                              hasCoverSearch
-                                ? 'No matching confirmed fill-ins'
-                                : 'No confirmed fill-ins yet'
-                            }
-                            message={
-                              hasCoverSearch
-                                ? 'Try a different search term.'
-                                : 'When you confirm a cover request, the upcoming shift will appear here.'
-                            }
-                          />
-                        </View>
-                      ) : (
-                        <StaggeredList>
-                          {filteredConfirmedRows.map((row) => (
-                            <ConfirmedFillInCard
-                              key={row.applicationId}
-                              clinicId={clinicId ?? ''}
-                              workerName={row.workerName}
-                              workerPhotoStoragePath={row.workerPhotoStoragePath}
-                              shiftDate={row.shiftDate}
-                              startTime={row.startTime}
-                              endTime={row.endTime}
-                              applicationId={row.applicationId}
-                              shiftPostId={row.shiftPostId}
-                              returnTo="fill-ins-tab"
-                              expanded={expandedConfirmedId === row.applicationId}
-                              onExpandChange={(next) =>
-                                setExpandedConfirmedId(next ? row.applicationId : null)
-                              }
-                              onUpdated={() => void load()}
-                            />
-                          ))}
-                        </StaggeredList>
-                      )}
-                    </View>
-                  )}
-                </Animated.View>
-              </FileTabWell>
-            </AnimateHeight>
-          </View>
+                    )}
+                  </Animated.View>
+                </FileTabWell>
+              </AnimateHeight>
+            </View>
           </ResponsiveColumns>
+          </>
+          )}
+          </FadeSwap>
         </View>
       </Screen>
       <HiringCelebrationModal
