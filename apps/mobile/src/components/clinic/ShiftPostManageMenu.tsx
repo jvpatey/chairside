@@ -1,6 +1,7 @@
 import {
   closeShiftPost,
   deleteShiftPost,
+  getFillInPricingState,
   getShiftPostApplicationCount,
   updateShiftPostStatus,
   type ShiftPost,
@@ -14,6 +15,8 @@ import { Alert, Pressable, type StyleProp, type ViewStyle } from 'react-native';
 
 import { OnboardingButton } from '@/components/onboarding/OnboardingButton';
 import { ActionMenuSheet } from '@/components/ui/ActionMenuSheet';
+import { useClinicUpgradePrompt } from '@/hooks/useClinicUpgradePrompt';
+import { fillInNeedsPurchase } from '@/lib/fillInPostingState';
 import { showConfirmActionSheet } from '@/lib/confirmActionSheet';
 import { getEditShiftRoute, type FillInReturnTarget } from '@/lib/routing';
 import { formatShiftPostRoleTitle } from '@/lib/shiftPostDisplay';
@@ -83,10 +86,23 @@ export function ShiftPostManageMenu({
 }: ShiftPostManageMenuProps) {
   const { colors } = useTheme();
   const [menuVisible, setMenuVisible] = useState(false);
+  const { upgradePrompt, showPublishUpgrade, handleBillingError } = useClinicUpgradePrompt();
   const shiftLabel = formatShiftPostRoleTitle(shift.role_type);
 
   const handleStatusChange = async (status: ShiftPostStatus) => {
     try {
+      // Going live (publishing a draft, reopening) spends a free post or a credit.
+      if (status === 'live' && shift.status !== 'live') {
+        const fresh = await getFillInPricingState(shift.location_id ?? null).catch(() => null);
+        if (fresh && fillInNeedsPurchase(fresh)) {
+          showPublishUpgrade('fill-in', {
+            onPurchased: () => {
+              void handleStatusChange('live');
+            },
+          });
+          return;
+        }
+      }
       if (status === 'closed') {
         // Closing goes through the RPC so a fill-in closed within the grace window is refunded.
         const { shift: closed, refunded } = await closeShiftPost(clinicId, shift.id);
@@ -99,6 +115,7 @@ export function ShiftPostManageMenu({
       const updated = await updateShiftPostStatus(clinicId, shift.id, status);
       onUpdated(updated);
     } catch (error) {
+      if (handleBillingError(error)) return;
       Alert.alert(
         'Update failed',
         error instanceof Error ? error.message : 'Please try again.',
@@ -201,6 +218,7 @@ export function ShiftPostManageMenu({
   return (
     <>
       {triggerControl}
+      {upgradePrompt}
       <ActionMenuSheet
         visible={menuVisible}
         title="Manage fill-in"

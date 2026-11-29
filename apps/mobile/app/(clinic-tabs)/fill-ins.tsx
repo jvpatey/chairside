@@ -29,7 +29,7 @@ import { FillInApplicantCard } from '@/components/clinic/FillInApplicantCard';
 import { ListSearchFilterRow } from '@/components/ui/ListSearchFilterRow';
 import { FillInPostingCard } from '@/components/clinic/FillInPostingCard';
 import { ConfirmedFillInCard } from '@/components/clinic/ConfirmedFillInCard';
-import { PlanUpgradeCallout } from '@/components/billing/PlanUpgradeCallout';
+import { FillInBalanceCard } from '@/components/clinic/FillInBalanceCard';
 import { ShiftPostingFilters } from '@/components/clinic/PostingFilters';
 import { HiringCelebrationModal } from '@/components/celebration/HiringCelebrationModal';
 import { DashboardErrorBanner } from '@/components/dashboard/DashboardErrorBanner';
@@ -76,11 +76,8 @@ import {
   matchesShiftPostSearch,
 } from '@/lib/clinicListSearch';
 import { getPostShiftRoute } from '@/lib/routing';
-import {
-  getClinicPostingLimitReachedMessage,
-  getClinicPostingLimitTitle,
-  isFillInPostingLimitReached,
-} from '@/lib/clinicPlanPresentation';
+import { useFillInPostingState } from '@/hooks/useFillInPostingState';
+import { fillInNeedsPurchase, resolveFillInGate } from '@/lib/fillInPostingState';
 import { webOnlyStyle } from '@/lib/webPressableStyles';
 import { useThemedStyles, useTheme } from '@/theme';
 
@@ -114,13 +111,24 @@ export default function ClinicFillInsScreen() {
   const { colors } = useTheme();
   const { isWide } = useResponsiveLayout();
   const { user } = useAuth();
-  const { clinicId, scopedLocationIds, isGroup, accessibleLocations } =
+  const { clinicId, scopedLocationIds, isGroup, accessibleLocations, isOwner, locationScope } =
     useClinicActingContext();
   const params = useLocalSearchParams<{ mode?: string; date?: string; posted?: string }>();
   const { clinicProfile, isProfileComplete, locations } = useClinicProfile();
   const { refreshPending } = useFillInPending();
-  const { billing, isBillingReady, refreshBilling, upgradePrompt, showPublishUpgrade } =
-    useClinicUpgradePrompt();
+  const {
+    refreshBilling,
+    upgradePrompt,
+    buyFillInCredit,
+    fillInCreditPackage,
+    isPurchasingFillIn,
+  } = useClinicUpgradePrompt();
+  // Per-post pricing: group accounts gate on the selected location; "all locations" is gated on post.
+  const fillInGate = resolveFillInGate(isGroup, locationScope, accessibleLocations);
+  const { state: fillInState, refresh: refreshFillInState } = useFillInPostingState(
+    fillInGate.locationId,
+    fillInGate.enabled,
+  );
   const [coverRequests, setCoverRequests] = useState<FillInCoverRequest[]>([]);
   const [shifts, setShifts] = useState<ShiftPost[]>([]);
   const [pendingCounts, setPendingCounts] = useState<Record<string, number>>({});
@@ -391,13 +399,14 @@ export default function ClinicFillInsScreen() {
       setUnreadMap(unread);
       await refreshPending();
       await refreshBilling();
+      await refreshFillInState();
       hasLoadedOnce.current = true;
     } catch {
       setLoadError(true);
     } finally {
       setIsLoading(false);
     }
-  }, [clinicId, refreshBilling, refreshPending, scopedLocationIds]);
+  }, [clinicId, refreshBilling, refreshFillInState, refreshPending, scopedLocationIds]);
 
   useEffect(() => {
     const redirect = redirectEmbeddedCalendarDeepLink(
@@ -424,14 +433,20 @@ export default function ClinicFillInsScreen() {
     });
   };
 
-  const fillInLimitReached = isBillingReady && isFillInPostingLimitReached(billing);
+  const fillInLimitReached = fillInState != null && fillInNeedsPurchase(fillInState);
 
+  // The post form handles the buy-then-post flow, so this always opens it.
   const handlePostFillInPress = () => {
-    if (fillInLimitReached) {
-      showPublishUpgrade('fill-in');
-      return;
-    }
     guardPosting(getPostShiftRoute('fill-ins-tab'));
+  };
+
+  const handleBuyFillIn = async () => {
+    try {
+      await buyFillInCredit();
+    } catch {
+      // Cancelled or failed. Errors surface through billingError.
+    }
+    await refreshFillInState();
   };
 
   if (isLoading && !hasLoadedOnce.current) {
@@ -481,12 +496,13 @@ export default function ClinicFillInsScreen() {
             ]}
           />
 
-          {fillInLimitReached && billing ? (
-            <PlanUpgradeCallout
-              title={getClinicPostingLimitTitle('fill-in')}
-              message={getClinicPostingLimitReachedMessage(billing, 'fill-in')}
-              accent="secondary"
-              compact
+          {fillInState && fillInGate.enabled ? (
+            <FillInBalanceCard
+              state={fillInState}
+              isOwner={isOwner}
+              canBuy={fillInCreditPackage != null}
+              buying={isPurchasingFillIn}
+              onBuy={() => void handleBuyFillIn()}
             />
           ) : null}
 

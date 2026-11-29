@@ -111,7 +111,7 @@ export default function ClinicAccountProfileScreen() {
           {isOwner ? (
             <ProfileSettingsRow
               icon="card-outline"
-              title="Fill-ins & billing"
+              title="Fill-in credits"
               subtitle={getClinicBillingSubtitle(fillInPricing)}
               iconColor={colors.primary}
               iconBackgroundColor={colors.primarySubtle}

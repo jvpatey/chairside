@@ -1,6 +1,7 @@
 import { getErrorMessage, isClinicBillingLimitError } from '@chairside/api';
 import { FILL_IN_PRICE_CAD } from '@chairside/config';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { Alert } from 'react-native';
 
 import {
   ClinicUpgradePrompt,
@@ -19,14 +20,24 @@ export function useClinicUpgradePrompt() {
     revenueCatPlan,
     fillInCreditPackage,
     purchaseFillInCredit,
+    isPurchasing,
   } = useClinicBilling();
   const [reason, setReason] = useState<ClinicUpgradeReason | null>(null);
+  /** Runs once after a fill-in credit purchase is granted (e.g. to post the fill-in the clinic was creating). */
+  const onPurchasedRef = useRef<(() => void) | null>(null);
 
-  const closeUpgradePrompt = useCallback(() => setReason(null), []);
-
-  const showPublishUpgrade = useCallback((publishType: 'role' | 'fill-in' = 'role') => {
-    setReason(publishType === 'fill-in' ? 'publish_fill_in' : 'publish_role');
+  const closeUpgradePrompt = useCallback(() => {
+    onPurchasedRef.current = null;
+    setReason(null);
   }, []);
+
+  const showPublishUpgrade = useCallback(
+    (publishType: 'role' | 'fill-in' = 'role', options?: { onPurchased?: () => void }) => {
+      onPurchasedRef.current = options?.onPurchased ?? null;
+      setReason(publishType === 'fill-in' ? 'publish_fill_in' : 'publish_role');
+    },
+    [],
+  );
   const showOutreachUpgrade = useCallback(() => setReason('outreach'), []);
   const showSmsUpgrade = useCallback(() => setReason('sms'), []);
   const showScreeningUpgrade = useCallback(() => setReason('screening'), []);
@@ -77,6 +88,14 @@ export function useClinicUpgradePrompt() {
     return true;
   }, []);
 
+  /**
+   * Buys one fill-in credit. Resolves true once the credit is granted, false if the purchase
+   * went through but the grant has not shown up yet. Throws on cancel or failure.
+   */
+  const buyFillInCredit = useCallback(async (): Promise<boolean> => {
+    return purchaseFillInCredit();
+  }, [purchaseFillInCredit]);
+
   const plan = billing?.plan ?? 'free';
   const planFamily = billing?.planFamily ?? 'clinic';
 
@@ -95,10 +114,22 @@ export function useClinicUpgradePrompt() {
       ? {
           label: `Buy a fill-in (CA$${FILL_IN_PRICE_CAD})`,
           onPress: () => {
-            void purchaseFillInCredit()
-              .then(() => setReason(null))
+            void buyFillInCredit()
+              .then((granted) => {
+                const next = onPurchasedRef.current;
+                onPurchasedRef.current = null;
+                setReason(null);
+                if (granted) {
+                  next?.();
+                } else {
+                  Alert.alert(
+                    'Purchase processing',
+                    'Your purchase went through. The credit can take a moment to appear. Try posting again shortly.',
+                  );
+                }
+              })
               .catch(() => {
-                // Errors (and cancellations) are surfaced through billingError.
+                // Cancelled or failed: keep the prompt open. Errors surface through billingError.
               });
           },
         }
@@ -135,5 +166,8 @@ export function useClinicUpgradePrompt() {
     showGeneralMessagingUpgrade,
     showAddLocationUpgrade,
     handleBillingError,
+    fillInCreditPackage,
+    buyFillInCredit,
+    isPurchasingFillIn: isPurchasing,
   };
 }

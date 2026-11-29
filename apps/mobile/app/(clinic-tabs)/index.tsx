@@ -34,7 +34,10 @@ import { DashboardQuickActionsRow } from '@/components/dashboard/DashboardQuickA
 import { DashboardScreen } from '@/components/dashboard/DashboardScreen';
 import { FadeInSection } from '@/components/dashboard/FadeInSection';
 import { ProfileCompletionNudgeCard } from '@/components/dashboard/ProfileCompletionNudgeCard';
+import { FillInBalanceCard } from '@/components/clinic/FillInBalanceCard';
 import { FillInPostingCard } from '@/components/clinic/FillInPostingCard';
+import { useFillInPostingState } from '@/hooks/useFillInPostingState';
+import { fillInNeedsPurchase, resolveFillInGate } from '@/lib/fillInPostingState';
 import { RolePostingCard } from '@/components/clinic/RolePostingCard';
 import { CoverageCardGrid } from '@/components/dashboard/CoverageCardGrid';
 import { useApplicationTabBadge } from '@/contexts/ApplicationTabBadgeContext';
@@ -62,7 +65,6 @@ import { getClinicProfileNudge } from '@/lib/profileCompletionNudge';
 import { useThemedStyles } from '@/theme';
 import {
   isClinicBillingFeatureUnlocked,
-  isFillInPostingLimitReached,
   isRolePostingLimitReached,
 } from '@/lib/clinicPlanPresentation';
 import {
@@ -110,6 +112,9 @@ export default function ClinicDashboardScreen() {
     revenueCatPlan,
     refreshBilling,
     upgradePrompt,
+    buyFillInCredit,
+    fillInCreditPackage,
+    isPurchasingFillIn,
   } = useClinicUpgradePrompt();
   const { logoUri } = useClinicLogo();
   const { photoUri: memberPhotoUri } = useClinicMemberPhoto();
@@ -331,7 +336,21 @@ export default function ClinicDashboardScreen() {
     clinicProvince: clinicProfile?.province,
   });
   const roleLimitReached = isBillingReady && isRolePostingLimitReached(billing);
-  const fillInLimitReached = isBillingReady && isFillInPostingLimitReached(billing);
+  // Per-post pricing: group accounts gate on the selected location; "all locations" is gated on post.
+  const fillInGate = resolveFillInGate(isGroup, locationScope, accessibleLocations);
+  const { state: fillInState, refresh: refreshFillInState } = useFillInPostingState(
+    fillInGate.locationId,
+    fillInGate.enabled,
+  );
+  const fillInLimitReached = fillInState != null && fillInNeedsPurchase(fillInState);
+  const handleBuyFillIn = async () => {
+    try {
+      await buyFillInCredit();
+    } catch {
+      // Cancelled or failed. Errors surface through billingError.
+    }
+    await refreshFillInState();
+  };
 
   const applicantPreviewByJobId = useMemo(
     () =>
@@ -452,7 +471,7 @@ export default function ClinicDashboardScreen() {
                 description: 'We’ll text matching professionals',
                 icon: FILL_IN_ICON.outline,
                 variant: 'secondary',
-                disabled: fillInLimitReached,
+                dimmed: fillInLimitReached,
                 onPress: () => guardPosting(getPostShiftRoute('fill-ins-tab')),
               },
               {
@@ -465,6 +484,15 @@ export default function ClinicDashboardScreen() {
               },
             ]}
           />
+          {fillInState && fillInGate.enabled && fillInLimitReached ? (
+            <FillInBalanceCard
+              state={fillInState}
+              isOwner={isOwner}
+              canBuy={fillInCreditPackage != null}
+              buying={isPurchasingFillIn}
+              onBuy={() => void handleBuyFillIn()}
+            />
+          ) : null}
         </FadeInSection>
       }
       workspace={

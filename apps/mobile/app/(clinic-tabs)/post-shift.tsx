@@ -12,7 +12,7 @@ import {
   navigateAfterFillInSave,
   type FillInReturnTarget,
 } from '@/lib/routing';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { ChipSelector } from '@/components/clinic/ChipSelector';
@@ -25,7 +25,6 @@ import { FormScreen } from '@/components/ui/FormScreen';
 import { PageLoadingDetail } from '@/components/ui/PageLoadingState';
 import { FormErrorBanner } from '@/components/ui/FormErrorBanner';
 import { FormSectionHeader } from '@/components/ui/FormSectionHeader';
-import { PlanUpgradeCallout } from '@/components/billing/PlanUpgradeCallout';
 import { FillInSmsPreview } from '@/components/worker/FillInSmsPreview';
 import { useAuth } from '@/contexts/AuthContext';
 import { useClinicProfile } from '@/contexts/ClinicProfileContext';
@@ -36,11 +35,8 @@ import { useFormSectionScroll } from '@/hooks/useFormSectionScroll';
 import { getSetupEditRoute } from '@/hooks/useSetupEditMode';
 import { usePostingFormScreenProps } from '@/hooks/usePostingFormScreenProps';
 import { todayISO } from '@/lib/dates';
-import {
-  getClinicPostingLimitReachedMessage,
-  getClinicPostingLimitTitle,
-  isFillInPostingLimitReached,
-} from '@/lib/clinicPlanPresentation';
+import { useFillInPostingState } from '@/hooks/useFillInPostingState';
+import { fillInNeedsPurchase, getFillInCostLine } from '@/lib/fillInPostingState';
 import { showFormError } from '@/lib/formErrors';
 import { isValidTimeRange, normalizeTime24h, parseTime24h } from '@/lib/time';
 import { webPointer } from '@/lib/webPressableStyles';
@@ -68,7 +64,7 @@ export default function PostShiftScreen() {
     isGroup,
   } = useClinicActingContext();
   const { clinicProfile } = useClinicProfile();
-  const { billing, upgradePrompt, showPublishUpgrade, handleBillingError } = useClinicUpgradePrompt();
+  const { upgradePrompt, showPublishUpgrade, handleBillingError } = useClinicUpgradePrompt();
   const { colors } = useTheme();
   const brandColor = colors.secondary;
   const brandSubtle = colors.secondarySubtle;
@@ -98,9 +94,13 @@ export default function PostShiftScreen() {
   const [formKey, setFormKey] = useState(0);
   const [formError, setFormError] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const countsTowardLimit = shiftDate.trim() >= todayISO();
-  const fillInLimitReached =
-    !isEditing && countsTowardLimit && isFillInPostingLimitReached(billing);
+  // New fill-ins dated today or later use a free post or a credit when they go live.
+  const chargesFillIn = !isEditing && shiftDate.trim() >= todayISO();
+  // Per-post pricing (not the legacy billing flag) decides whether this post needs a purchase.
+  const { state: fillInState, refresh: refreshFillInState } = useFillInPostingState(
+    locationId,
+    !isEditing,
+  );
   const hasClinicPhone = Boolean(clinicProfile?.phone?.trim());
   const needsLocationPicker = accessibleLocations.length > 1;
   const phoneSettingsHref = useMemo(
@@ -178,6 +178,16 @@ export default function PostShiftScreen() {
     optionalBlock: {
       gap: spacing.md,
     },
+    footer: {
+      gap: spacing.sm,
+    },
+    costLine: {
+      ...typography.subtitle,
+      fontSize: 14,
+      lineHeight: 20,
+      color: colors.labelSecondary,
+      textAlign: 'center' as const,
+    },
   }));
 
   const loadShift = useCallback(async () => {
@@ -219,7 +229,10 @@ export default function PostShiftScreen() {
     void loadShift();
   }, [loadShift]);
 
-  const handleSubmit = async () => {
+  const submitInFlightRef = useRef(false);
+
+  const handleSubmit = async (mode: 'live' | 'draft') => {
+    if (submitInFlightRef.current) return;
     if (!user?.id || !clinicId || !shiftDate.trim()) {
       const message = 'Select a shift date to continue.';
       setFormError(showFormError(message));
@@ -248,15 +261,24 @@ export default function PostShiftScreen() {
       return;
     }
 
-    const countsTowardLimit = shiftDate.trim() >= todayISO();
-    if (!isEditing && countsTowardLimit && billing && !billing.canPublishFillIn) {
-      showPublishUpgrade('fill-in');
-      return;
-    }
-
+    submitInFlightRef.current = true;
     setIsSubmitting(true);
     setFormError(null);
     try {
+      // Re-check per-post pricing right before going live. Drafts are free and skip this.
+      // If the clinic has to buy, the prompt re-submits this post once the credit is granted.
+      if (mode === 'live' && chargesFillIn) {
+        const fresh = await refreshFillInState();
+        if (fresh && fillInNeedsPurchase(fresh)) {
+          showPublishUpgrade('fill-in', {
+            onPurchased: () => {
+              void submitRef.current('live');
+            },
+          });
+          return;
+        }
+      }
+
       const payload = {
         role_type: roleType,
         shift_date: shiftDate.trim(),
@@ -273,11 +295,15 @@ export default function PostShiftScreen() {
       } else {
         await createShiftPost(clinicId, {
           ...payload,
-          status: 'live',
+          status: mode === 'draft' ? 'draft' : 'live',
           organization_id: clinicId,
           location_id: locationId ?? accessibleLocations[0]?.id ?? null,
         });
-        navigateAfterFillInSave(router, resolvedReturnTo, { posted: true });
+        if (mode === 'draft') {
+          navigateAfterFillInSave(router, resolvedReturnTo);
+        } else {
+          navigateAfterFillInSave(router, resolvedReturnTo, { posted: true });
+        }
       }
     } catch (error) {
       if (handleBillingError(error)) {
@@ -290,9 +316,19 @@ export default function PostShiftScreen() {
         }),
       );
     } finally {
+      submitInFlightRef.current = false;
       setIsSubmitting(false);
     }
   };
+
+  // The prompt's auto-post calls this through a ref so it always uses the latest form values.
+  const submitRef = useRef<(mode: 'live' | 'draft') => Promise<void>>(async () => {});
+  useEffect(() => {
+    submitRef.current = handleSubmit;
+  });
+
+  const needsPurchase = chargesFillIn && fillInNeedsPurchase(fillInState);
+  const costLine = chargesFillIn && fillInState ? getFillInCostLine(fillInState) : null;
 
   const submitButton = (
     <OnboardingButton
@@ -303,12 +339,32 @@ export default function PostShiftScreen() {
             : 'Publishing…'
           : isEditing
             ? 'Save changes'
-            : 'Post & text matching professionals'
+            : needsPurchase
+              ? 'Buy a fill-in to post'
+              : 'Post & text matching professionals'
       }
-      disabled={isSubmitting || fillInLimitReached || pickerOpen}
+      disabled={isSubmitting || pickerOpen}
       accent={FILL_IN_ACCENT}
-      onPress={handleSubmit}
+      onPress={() => void handleSubmit('live')}
     />
+  );
+
+  const draftButton = isEditing ? null : (
+    <OnboardingButton
+      label="Save as draft"
+      variant="secondary"
+      disabled={isSubmitting || pickerOpen}
+      accent={FILL_IN_ACCENT}
+      onPress={() => void handleSubmit('draft')}
+    />
+  );
+
+  const footer = (
+    <View style={styles.footer}>
+      {costLine ? <Text style={styles.costLine}>{costLine}</Text> : null}
+      {submitButton}
+      {draftButton}
+    </View>
   );
 
   if (isLoading) {
@@ -337,7 +393,7 @@ export default function PostShiftScreen() {
         }
         accent={FILL_IN_ACCENT}
         onBack={handleBack}
-        footer={submitButton}
+        footer={footer}
       >
         <FormErrorBanner message={formError} />
 
@@ -494,14 +550,6 @@ export default function PostShiftScreen() {
           </View>
         ) : null}
 
-        {fillInLimitReached && billing ? (
-          <PlanUpgradeCallout
-            title={getClinicPostingLimitTitle('fill-in')}
-            message={getClinicPostingLimitReachedMessage(billing, 'fill-in')}
-            accent="secondary"
-            compact
-          />
-        ) : null}
         </View>
       </FormScreen>
     </>

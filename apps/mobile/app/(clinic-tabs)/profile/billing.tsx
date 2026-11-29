@@ -7,7 +7,7 @@ import { navigateToClinicProfileHub } from '@/lib/routing';
 export default function ClinicProfileBillingScreen() {
   return (
     <ProfileDetailScreen
-      title="Fill-ins & billing"
+      title="Fill-in credits"
       subtitle="Free fill-in posts, credits, and pricing."
       onBack={() => navigateToClinicProfileHub(router)}>
       <ClinicBillingScreenContent />

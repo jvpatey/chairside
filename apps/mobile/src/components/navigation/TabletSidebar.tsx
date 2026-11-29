@@ -39,6 +39,7 @@ import {
   CLINIC_HOME,
   CLINIC_PROFILE,
   CLINIC_PROFILE_ACCOUNT,
+  CLINIC_PROFILE_BILLING,
   CLINIC_PROFILE_NOTIFICATIONS,
   getAdminRouteForRole,
   WORKER_HOME,
@@ -162,7 +163,7 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
   const { photoUri } = useProfilePhoto();
   const { logoUri } = useClinicLogo();
   const { photoUri: memberPhotoUri } = useClinicMemberPhoto();
-  const { clinicProfile, isGroup, organization, accessibleLocations } = useClinicProfile();
+  const { clinicProfile, isGroup, isOwner, organization, accessibleLocations } = useClinicProfile();
   const { billing } = useClinicBilling();
   const { workerProfile } = useWorkerProfile();
   const isWeb = Platform.OS === 'web';
@@ -649,8 +650,12 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
   }, [isWeb, syncActiveIndicator]);
 
   const profileHref = role === 'worker' ? WORKER_PROFILE : CLINIC_PROFILE;
-  const isProfileActive = pathname.includes('/profile');
+  // Billing lives under /profile/billing. Keep it from also highlighting Settings.
+  const isBillingActive = pathname.includes('/profile/billing');
+  const isProfileActive = pathname.includes('/profile') && !isBillingActive;
   const isAdminActive = pathname.includes('/admin');
+  // Owner-only: staff cannot buy fill-in credits.
+  const showBillingEntry = role === 'clinic' && isOwner;
   const showAdminEntry = isWeb && isPlatformAdminEmail(user?.email);
 
   const clinicGroupName = organization?.name?.trim() || clinicProfile?.clinic_name?.trim() || null;
@@ -1019,6 +1024,53 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
                 importantForAccessibility={isCollapsed ? 'no' : 'auto'}
               >
                 Admin
+              </Text>
+            ) : null}
+          </Pressable>
+        ) : null}
+        {showBillingEntry ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={isBillingActive ? { selected: true } : {}}
+            accessibilityLabel="Credits"
+            onPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              router.push(CLINIC_PROFILE_BILLING);
+            }}
+            style={({ pressed, hovered }) => [
+              styles.item,
+              isCollapsed && styles.itemCollapsed,
+              !isCollapsed && isBillingActive && styles.itemActive,
+              isWeb &&
+                hovered &&
+                !pressed &&
+                (isCollapsed
+                  ? styles.itemHovered
+                  : isBillingActive
+                    ? styles.itemActiveHovered
+                    : styles.itemHovered),
+              pressed && styles.itemPressed,
+            ]}
+            {...(isCollapsed && isWeb ? webOnlyStyle({ title: 'Credits' } as ViewStyle) : {})}
+          >
+            <View style={styles.iconWrap}>
+              <Ionicons
+                name={isBillingActive ? 'card' : 'card-outline'}
+                size={20}
+                color={getSidebarNavIconColor(colors, 'primary', isBillingActive)}
+              />
+            </View>
+            {!isCollapsed ? (
+              <Text
+                style={[
+                  styles.label,
+                  isBillingActive && styles.labelActive,
+                  labelRevealStyle(isCollapsed),
+                ]}
+                accessibilityElementsHidden={isCollapsed}
+                importantForAccessibility={isCollapsed ? 'no' : 'auto'}
+              >
+                Credits
               </Text>
             ) : null}
           </Pressable>

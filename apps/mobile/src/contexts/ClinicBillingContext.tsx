@@ -63,7 +63,8 @@ type ClinicBillingContextValue = {
   fillInCreditPackage: FillInCreditPackage | null;
   refreshFillInPricing: () => Promise<FillInPricingState | null>;
   /** Buys one fill-in credit and waits (briefly) for the webhook to grant it. */
-  purchaseFillInCredit: () => Promise<void>;
+  /** Resolves true only once the webhook has granted the credit to the balance. */
+  purchaseFillInCredit: () => Promise<boolean>;
   restorePurchases: () => Promise<void>;
   manageSubscription: () => Promise<void>;
   isPurchasing: boolean;
@@ -328,8 +329,8 @@ export function ClinicBillingProvider({ children }: { children: ReactNode }) {
     void refreshFillInPricing();
   }, [isClinic, isClinicProfileReady, refreshBilling, refreshFillInPricing]);
 
-  const purchaseFillInCredit = useCallback(async () => {
-    if (!clinicId || !isOwner || !isPurchaseBillingAvailable || !fillInCreditPackage) return;
+  const purchaseFillInCredit = useCallback(async (): Promise<boolean> => {
+    if (!clinicId || !isOwner || !isPurchaseBillingAvailable || !fillInCreditPackage) return false;
 
     setIsPurchasing(true);
     setBillingError(null);
@@ -339,11 +340,16 @@ export function ClinicBillingProvider({ children }: { children: ReactNode }) {
       await purchaseFillInCreditPackage(fillInCreditPackage);
 
       // The RevenueCat webhook grants the credit asynchronously, so poll briefly.
+      let granted = false;
       for (let attempt = 0; attempt < 10; attempt += 1) {
         const latest = await refreshFillInPricing();
-        if (latest && latest.creditBalance > balanceBefore) break;
+        if (latest && latest.creditBalance > balanceBefore) {
+          granted = true;
+          break;
+        }
         await sleep(1500);
       }
+      return granted;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Purchase failed.';
       if (!message.toLowerCase().includes('cancel')) {
