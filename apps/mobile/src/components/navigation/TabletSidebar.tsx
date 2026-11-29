@@ -18,6 +18,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChairsideWordmark } from '@/components/brand/ChairsideWordmark';
+import { ClinicLocationScopeSwitcher } from '@/components/clinic/ClinicLocationScopeSwitcher';
 import { getSidebarNavIconColor } from '@/components/navigation/sidebarNavIcons';
 import { AccountMenuSheetHeader } from '@/components/navigation/AccountMenuSheetHeader';
 import { ActionMenuSheet } from '@/components/ui/ActionMenuSheet';
@@ -42,12 +43,15 @@ import {
   CLINIC_PROFILE_BILLING,
   CLINIC_PROFILE_NOTIFICATIONS,
   getAdminRouteForRole,
+  getPostShiftRoute,
   WORKER_HOME,
   getWorkerFillInAvailabilityRoute,
   WORKER_PROFILE,
   WORKER_PROFILE_PROFESSIONAL,
   WORKER_PROFILE_NOTIFICATIONS,
 } from '@/lib/routing';
+import { guardClinicPosting } from '@/lib/clinicPostingGuard';
+import { FILL_IN_ICON } from '@/lib/fillInIcons';
 import { isPlatformAdminEmail } from '@/lib/platformAdmin';
 import {
   TABLET_SIDEBAR_SECTIONS,
@@ -163,7 +167,15 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
   const { photoUri } = useProfilePhoto();
   const { logoUri } = useClinicLogo();
   const { photoUri: memberPhotoUri } = useClinicMemberPhoto();
-  const { clinicProfile, isGroup, isOwner, organization, accessibleLocations } = useClinicProfile();
+  const {
+    clinicProfile,
+    isGroup,
+    isOwner,
+    isProfileComplete,
+    locations,
+    organization,
+    accessibleLocations,
+  } = useClinicProfile();
   const { billing } = useClinicBilling();
   const { workerProfile } = useWorkerProfile();
   const isWeb = Platform.OS === 'web';
@@ -490,8 +502,8 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.sm,
-      minHeight: 36,
-      paddingVertical: 7,
+      minHeight: 40,
+      paddingVertical: 9,
       paddingHorizontal: spacing.sm,
       borderRadius: isWeb ? 10 : 8,
       position: 'relative',
@@ -545,12 +557,51 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
     },
     label: {
       flex: 1,
-      fontSize: 13,
+      fontSize: 14,
       fontWeight: '500',
       color: colors.labelPrimary,
     },
     labelActive: {
       fontWeight: '600',
+      color: colors.labelPrimary,
+    },
+    /** Utility rows (Credits, Settings) sit quieter than the main nav. */
+    labelQuiet: {
+      fontWeight: '400',
+      color: colors.labelSecondary,
+    },
+    topActions: {
+      flexShrink: 0,
+      gap: spacing.sm,
+      marginBottom: spacing.sm,
+    },
+    postButton: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      justifyContent: 'center' as const,
+      gap: spacing.xs,
+      minHeight: 40,
+      borderRadius: isWeb ? 10 : 8,
+      backgroundColor: colors.secondary,
+      paddingHorizontal: spacing.sm,
+      ...webPointer(),
+    },
+    postButtonCollapsed: {
+      width: 40,
+      alignSelf: 'center' as const,
+      paddingHorizontal: 0,
+    },
+    postButtonHovered: {
+      opacity: 0.92,
+    },
+    postButtonPressed: {
+      opacity: 0.85,
+    },
+    postButtonLabel: {
+      fontFamily: fontSemibold,
+      fontSize: 14,
+      fontWeight: '600' as const,
+      color: colors.secondaryOnSecondary,
     },
     badge: {
       minWidth: 20,
@@ -674,6 +725,19 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
         : [clinicProfile?.city, clinicProfile?.province].filter(Boolean).join(', ') ||
           'Dental practice';
   const profileMeta = null;
+
+  // Same guard as the Fill-ins screen: incomplete profiles get setup prompts, not the form.
+  const handlePostFillInPress = () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    guardClinicPosting({
+      isProfileComplete,
+      clinicProfile,
+      locations,
+      isGroup,
+      target: getPostShiftRoute('fill-ins-tab'),
+      onAllowed: (href) => router.push(href),
+    });
+  };
 
   const handleToggleCollapse = () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -897,6 +961,27 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
         </View>
       </View>
 
+      {role === 'clinic' ? (
+        <View style={styles.topActions}>
+          {isGroup && !isCollapsed ? <ClinicLocationScopeSwitcher placement="sidebar" /> : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Post fill-in"
+            onPress={handlePostFillInPress}
+            style={({ pressed, hovered }) => [
+              styles.postButton,
+              isCollapsed && styles.postButtonCollapsed,
+              isWeb && hovered && !pressed && styles.postButtonHovered,
+              pressed && styles.postButtonPressed,
+            ]}
+            {...(isCollapsed && isWeb ? webOnlyStyle({ title: 'Post fill-in' } as ViewStyle) : {})}
+          >
+            <Ionicons name={FILL_IN_ICON.outline} size={18} color={colors.secondaryOnSecondary} />
+            {!isCollapsed ? <Text style={styles.postButtonLabel}>Post fill-in</Text> : null}
+          </Pressable>
+        </View>
+      ) : null}
+
       <View
         ref={navRef}
         style={[styles.nav, isCollapsed && styles.navCollapsed]}
@@ -1057,14 +1142,18 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
               <Ionicons
                 name={isBillingActive ? 'card' : 'card-outline'}
                 size={20}
-                color={getSidebarNavIconColor(colors, 'primary', isBillingActive)}
+                color={
+                  isBillingActive
+                    ? getSidebarNavIconColor(colors, 'primary', true)
+                    : colors.labelTertiary
+                }
               />
             </View>
             {!isCollapsed ? (
               <Text
                 style={[
                   styles.label,
-                  isBillingActive && styles.labelActive,
+                  isBillingActive ? styles.labelActive : styles.labelQuiet,
                   labelRevealStyle(isCollapsed),
                 ]}
                 accessibilityElementsHidden={isCollapsed}
@@ -1103,14 +1192,18 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
             <Ionicons
               name={isProfileActive ? 'settings' : 'settings-outline'}
               size={20}
-              color={getSidebarNavIconColor(colors, 'primary', isProfileActive)}
+              color={
+                isProfileActive
+                  ? getSidebarNavIconColor(colors, 'primary', true)
+                  : colors.labelTertiary
+              }
             />
           </View>
           {!isCollapsed ? (
             <Text
               style={[
                 styles.label,
-                isProfileActive && styles.labelActive,
+                isProfileActive ? styles.labelActive : styles.labelQuiet,
                 labelRevealStyle(isCollapsed),
               ]}
               accessibilityElementsHidden={isCollapsed}

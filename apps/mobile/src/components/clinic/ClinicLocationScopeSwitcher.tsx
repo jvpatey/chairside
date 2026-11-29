@@ -18,7 +18,9 @@ import { ClinicLogoAvatar } from '@/components/clinic/ClinicLogoAvatar';
 import { SheetSurface } from '@/components/ui/SheetSurface';
 import { SHEET_ENTER } from '@/components/ui/sheetAnimations';
 import { useClinicProfile } from '@/contexts/ClinicProfileContext';
+import { useSidebarCollapse } from '@/contexts/SidebarCollapseContext';
 import { useClinicLogoUri } from '@/hooks/useClinicLogoUri';
+import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { useWebEscapeKey } from '@/hooks/useWebEscapeKey';
 import {
   webHover,
@@ -356,12 +358,20 @@ function LocationScopeDropdown({
   );
 }
 
+type ClinicLocationScopeSwitcherProps = {
+  /** 'sidebar' renders inside the expanded tablet/web rail, which is always visible there. */
+  placement?: 'page' | 'sidebar';
+};
+
 /**
  * Group clinics always view exactly one location. This pill sits under the page
- * title and switches it (dropdown on web, bottom sheet on native).
+ * title and switches it (dropdown on web, bottom sheet on native). On tablet and web
+ * the expanded sidebar hosts it instead, so the page copy steps aside.
  */
-export function ClinicLocationScopeSwitcher() {
+export function ClinicLocationScopeSwitcher({ placement = 'page' }: ClinicLocationScopeSwitcherProps) {
   const { colors } = useTheme();
+  const { isTablet } = useResponsiveLayout();
+  const { isCollapsed } = useSidebarCollapse();
   const { isGroup, accessibleLocations, locationScope, setLocationScope } = useClinicProfile();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [anchor, setAnchor] = useState<AnchorRect | null>(null);
@@ -414,8 +424,11 @@ export function ClinicLocationScopeSwitcher() {
     },
   }));
 
+  const sidebarShowsSwitcher = isTablet && !isCollapsed;
+  const hiddenForSidebar = placement === 'page' && sidebarShowsSwitcher;
+
   // A switcher with one choice is noise; single-site managers see nothing here.
-  if (!isGroup || accessibleLocations.length < 2) return null;
+  if (hiddenForSidebar || !isGroup || accessibleLocations.length < 2) return null;
 
   const openPicker = () => {
     if (isWeb && triggerRef.current) {
