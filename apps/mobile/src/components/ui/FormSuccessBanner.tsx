@@ -9,21 +9,23 @@ type FormSuccessBannerProps = {
 export function FormSuccessBanner({ message }: FormSuccessBannerProps) {
   const styles = useThemedStyles(({ colors, spacing }) => ({
     banner: {
-      fontSize: 14,
-      lineHeight: 20,
-      color: colors.success,
       backgroundColor: `${colors.success}14`,
       borderRadius: 12,
       paddingHorizontal: spacing.md,
       paddingVertical: spacing.sm,
+    },
+    text: {
+      fontSize: 14,
+      lineHeight: 20,
+      color: colors.success,
     },
   }));
 
   if (!message) return null;
 
   return (
-    <View accessibilityRole="alert">
-      <Text style={styles.banner}>{message}</Text>
+    <View accessibilityRole="alert" style={styles.banner}>
+      <Text style={styles.text}>{message}</Text>
     </View>
   );
 }

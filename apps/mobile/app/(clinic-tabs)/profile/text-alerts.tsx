@@ -6,9 +6,10 @@ import {
   verifyAuthPhoneBind,
 } from '@chairside/api';
 import { normalizePhoneForStorage } from '@chairside/config';
+import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { ProfileDetailScreen } from '@/components/profile/ProfileDetailScreen';
 import { ProfileDetailStack, profileSettingsHintStyle } from '@/components/profile/ProfileDetailBlocks';
@@ -16,13 +17,15 @@ import { ProfileSettingsCard } from '@/components/profile/ProfileSettingsCard';
 import { AuthField } from '@/components/onboarding/AuthField';
 import { OnboardingButton } from '@/components/onboarding/OnboardingButton';
 import { FormErrorBanner } from '@/components/ui/FormErrorBanner';
+import { PillBadge } from '@/components/ui/PillBadge';
+import { tonePalette } from '@/components/worker/TextAlertsStatusBadge';
 import { useAuth } from '@/contexts/AuthContext';
 import { useClinicProfile } from '@/contexts/ClinicProfileContext';
 import { clearClinicPostAuthCaptureSkip } from '@/lib/clinicPostAuthCapture';
 import { isClinicTextPhoneVerified } from '@/lib/clinicTextAlerts';
 import { formatPhoneNumber, PHONE_NUMBER_PLACEHOLDER } from '@/lib/phone';
 import { navigateToClinicProfileHub } from '@/lib/routing';
-import { useThemedStyles } from '@/theme';
+import { fontSemibold, useTheme, useThemedStyles } from '@/theme';
 
 export default function ClinicTextAlertsScreen() {
   const { user } = useAuth();
@@ -41,14 +44,47 @@ export default function ClinicTextAlertsScreen() {
   const [formError, setFormError] = useState<string | null>(null);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
 
+  const { colors: themeColors, isDark } = useTheme();
+
   const styles = useThemedStyles(({ spacing, typography, colors }) => ({
-    statusRow: {
+    statusHero: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: spacing.md,
+    },
+    statusIcon: {
+      width: 44,
+      height: 44,
+      borderRadius: 14,
+      alignItems: 'center' as const,
+      justifyContent: 'center' as const,
+      flexShrink: 0,
+    },
+    statusBody: {
+      flex: 1,
+      minWidth: 0,
       gap: spacing.xs,
     },
-    statusLabel: {
-      ...typography.subtitle,
+    statusNumber: {
+      fontSize: 22,
+      lineHeight: 28,
+      fontFamily: fontSemibold,
       fontWeight: '600' as const,
       color: colors.labelPrimary,
+    },
+    changeLink: {
+      alignSelf: 'flex-start' as const,
+      minHeight: 44,
+      justifyContent: 'center' as const,
+    },
+    changeLinkText: {
+      fontSize: 15,
+      fontFamily: fontSemibold,
+      fontWeight: '600' as const,
+      color: colors.primary,
+    },
+    ownerHint: {
+      paddingTop: spacing.xs,
     },
     form: {
       gap: spacing.md,
@@ -133,37 +169,61 @@ export default function ClinicTextAlertsScreen() {
     }
   };
 
-  const statusLabel = !storedPhone
-    ? 'No number added'
-    : verified
-      ? `${formatPhoneNumber(storedPhone)} · Verified`
-      : `${formatPhoneNumber(storedPhone)} · Not verified`;
+  // Same status palette as worker text alerts: green on, amber needs action, grey off.
+  const tone = !storedPhone ? 'off' : verified ? 'on' : 'needs_phone';
+  const palette = tonePalette(tone, themeColors, isDark);
+  const badgeLabel = !storedPhone ? 'Not set up' : verified ? 'Verified' : 'Not verified';
 
   return (
     <ProfileDetailScreen
       title="Text alerts"
-      subtitle="Cover-request texts go to this number. Verify it so clinic texts reach you."
+      subtitle="Get cover requests by text, and accept or decline from SMS."
       onBack={() => navigateToClinicProfileHub(router)}>
       <ProfileDetailStack>
         <ProfileSettingsCard title="Clinic phone" icon="chatbubble-ellipses-outline" iconAccent="secondary">
           <View style={styles.form}>
-            <View style={styles.statusRow}>
-              <Text style={styles.statusLabel}>{statusLabel}</Text>
-              {!isOwner ? (
-                <Text style={styles.hint}>Only the clinic owner can change this number.</Text>
-              ) : null}
+            <View style={styles.statusHero}>
+              <View style={[styles.statusIcon, { backgroundColor: palette.backgroundColor }]}>
+                <Ionicons
+                  name={verified ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline'}
+                  size={22}
+                  color={palette.color}
+                />
+              </View>
+              <View style={styles.statusBody}>
+                <Text style={styles.statusNumber} numberOfLines={1}>
+                  {storedPhone ? formatPhoneNumber(storedPhone) : 'No number added'}
+                </Text>
+                <PillBadge
+                  label={badgeLabel}
+                  color={palette.color}
+                  backgroundColor={palette.backgroundColor}
+                  borderColor={palette.borderColor}
+                  showDot
+                  size="sm"
+                  style={{ alignSelf: 'flex-start' }}
+                />
+              </View>
             </View>
 
+            {!isOwner ? (
+              <Text style={[styles.hint, styles.ownerHint]}>
+                Only the clinic owner can change this number.
+              </Text>
+            ) : null}
+
             {isOwner && verified && !editing ? (
-              <OnboardingButton
-                label="Change number"
-                variant="secondary"
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Change number"
                 onPress={() => {
                   setEditing(true);
                   setFormError(null);
                   setFormSuccess(null);
                 }}
-              />
+                style={({ pressed }) => [styles.changeLink, pressed && { opacity: 0.75 }]}>
+                <Text style={styles.changeLinkText}>Change number</Text>
+              </Pressable>
             ) : null}
 
             {showForm ? (
@@ -226,8 +286,7 @@ export default function ClinicTextAlertsScreen() {
         </ProfileSettingsCard>
 
         <Text style={styles.hint}>
-          Cover-request texts go to this number so you can accept or decline from SMS. Verifying
-          confirms the number belongs to your clinic.
+          Cover-request texts go to this number. Verifying confirms it belongs to your clinic.
         </Text>
       </ProfileDetailStack>
     </ProfileDetailScreen>

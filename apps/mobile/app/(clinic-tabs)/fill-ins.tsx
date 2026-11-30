@@ -167,6 +167,8 @@ export default function ClinicFillInsScreen() {
 
   const styles = useThemedStyles(({ colors, spacing, radii, elevation }) => ({
     wrap: { gap: spacing.xl },
+    // Phone stacks Fill-ins and Coverage with no gap; wide row already uses lg.
+    columnsGap: { gap: spacing.lg },
     list: { gap: spacing.md },
     section: { gap: spacing.sm },
     sectionBody: { gap: spacing.lg },
@@ -517,7 +519,7 @@ export default function ClinicFillInsScreen() {
             accent="secondary"
           />
 
-          <FadeSwap swapKey={listScope}>
+          <FadeSwap swapKey={listScope} style={styles.wrap}>
           {listScope === 'nearby' ? (
             <ClinicNearbyListings kind="fill-ins" nearby={nearby} />
           ) : (
@@ -532,7 +534,11 @@ export default function ClinicFillInsScreen() {
             />
           ) : null}
 
-          <ResponsiveColumns breakpoint="wide" stretch={equalEmptyColumns}>
+          <ResponsiveColumns
+            breakpoint="wide"
+            stretch={equalEmptyColumns}
+            style={styles.columnsGap}
+          >
             <View
               style={[
                 styles.desktopFillInsColumn,

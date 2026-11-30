@@ -72,8 +72,8 @@ export default function FillInsScreen() {
   const params = useLocalSearchParams<{ mode?: string; date?: string; tab?: string }>();
   const { workerProfile, availabilityBlocks } = useWorkerProfile();
   const province = workerProfile?.province ?? 'NS';
-  /** Status hub first — Open browse is a secondary escape hatch. */
-  const [selectedMode, setSelectedMode] = useState<FillInsTabMode>('pending');
+  /** Nearby (open) fill-ins lead; requests, confirmed and history follow. */
+  const [selectedMode, setSelectedMode] = useState<FillInsTabMode>('open');
   const [viewMode, setViewMode] = useState<WorkerBrowseViewMode>('list');
   const [searchQuery, setSearchQuery] = useState(DEFAULT_WORKER_FILLIN_BROWSE_FILTERS.searchQuery);
   const [roleTypeFilter, setRoleTypeFilter] = useState(
@@ -315,6 +315,13 @@ export default function FillInsScreen() {
   const fillInTabs = useMemo(
     () => [
       {
+        value: 'open' as const,
+        label: 'Nearby',
+        count: filteredShifts.length,
+        accent: 'primary' as const,
+        icon: FILL_IN_ICON.outline,
+      },
+      {
         value: 'pending' as const,
         label: 'Requested',
         count: pendingFillInCount,
@@ -334,13 +341,6 @@ export default function FillInsScreen() {
         count: historyFillInCount,
         accent: 'primary' as const,
         icon: 'time-outline' as const,
-      },
-      {
-        value: 'open' as const,
-        label: 'Nearby',
-        count: filteredShifts.length,
-        accent: 'primary' as const,
-        icon: FILL_IN_ICON.outline,
       },
     ],
     [confirmedFillInCount, filteredShifts.length, historyFillInCount, pendingFillInCount],

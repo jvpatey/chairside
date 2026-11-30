@@ -75,7 +75,8 @@ export function ClinicTypeToggle({ value, onChange, disabled = false }: ClinicTy
               styles.option,
               selected && styles.optionSelected,
               disabled && styles.optionDisabled,
-            ]}>
+            ]}
+          >
             <Text style={styles.title}>{option.title}</Text>
             <Text style={styles.description}>{option.description}</Text>
           </Pressable>

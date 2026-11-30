@@ -1,6 +1,8 @@
 import {
   getWorkerDashboardCounts,
+  listLiveShiftPosts,
   listWorkerShiftApplications,
+  type LiveShiftPost,
   type WorkerApplication,
   type WorkerDashboardCounts,
 } from '@chairside/api';
@@ -8,9 +10,10 @@ import { getMissingWorkerProfileFields, getWorkerRoleTypes } from '@chairside/ap
 import { formatRoleTypesLabel, WORKER_STATUS_HUB } from '@chairside/config';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { View } from 'react-native';
 
 import { DashboardWelcomeCelebration } from '@/components/celebration/DashboardWelcomeCelebration';
+import { CoverageCardGrid } from '@/components/dashboard/CoverageCardGrid';
 import { CoverageFeedSection } from '@/components/dashboard/CoverageFeedSection';
 import { DashboardBodyLayout } from '@/components/dashboard/DashboardBodyLayout';
 import { DashboardEmptyState } from '@/components/dashboard/DashboardEmptyState';
@@ -21,6 +24,9 @@ import { DashboardNeedsAttention } from '@/components/dashboard/DashboardNeedsAt
 import { DashboardQuickActionsRow } from '@/components/dashboard/DashboardQuickActionsRow';
 import { DashboardScreen } from '@/components/dashboard/DashboardScreen';
 import { FadeInSection } from '@/components/dashboard/FadeInSection';
+import { ClinicNearbyToggle, type ClinicListingScope } from '@/components/clinic/ClinicNearbyToggle';
+import { FadeSwap } from '@/components/ui/FadeSwap';
+import { FillInListingCard } from '@/components/worker/FillInListingCard';
 import { ProfileCompletionNudgeCard } from '@/components/dashboard/ProfileCompletionNudgeCard';
 import { FillInAlertsNudgeCard } from '@/components/worker/FillInAlertsNudgeCard';
 import { TextAlertsStatusBadge } from '@/components/worker/TextAlertsStatusBadge';
@@ -34,32 +40,39 @@ import { useDashboardWelcomeCelebration } from '@/hooks/useDashboardWelcomeCeleb
 import { useProfilePhoto } from '@/hooks/useProfilePhoto';
 import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
 import { buildWorkerAttentionItems } from '@/lib/dashboardAttention';
-import { partitionWorkerShiftApplications } from '@/lib/fillInFilters';
+import {
+  getWorkerOpenListExcludedShiftIds,
+  partitionWorkerShiftApplications,
+} from '@/lib/fillInFilters';
 import { FILL_IN_ICON } from '@/lib/fillInIcons';
 import { getFillInSmsStatus } from '@/lib/fillInAvailabilitySummary';
 import { getFirstName } from '@/lib/greeting';
 import { getWorkerProfileNudge } from '@/lib/profileCompletionNudge';
 import {
+  DEFAULT_WORKER_FILLIN_BROWSE_FILTERS,
+  filterAndSortLiveShifts,
+} from '@/lib/workerBrowseFilters';
+import {
   getWorkerFillInAvailabilityRoute,
+  getWorkerShiftDetailRoute,
   WORKER_APPLICATIONS,
   WORKER_OPEN_FILLINS,
   WORKER_PENDING_FILLINS,
   WORKER_PROFILE,
 } from '@/lib/routing';
-import { webHover, webListRowHoverStyles, webPointer } from '@/lib/webPressableStyles';
-import { useTheme, useThemedStyles } from '@/theme';
+import { useThemedStyles } from '@/theme';
 
 const HOME_STATUS_PREVIEW = 6;
 
 export default function WorkerDashboardScreen() {
   const { user, profile } = useAuth();
-  const { colors } = useTheme();
   const { visible: welcomeVisible, dismiss: dismissWelcome } = useDashboardWelcomeCelebration({
     role: 'worker',
     userId: user?.id,
   });
   const { pendingCount: applicationUpdateCount, fillInPendingCount } = useApplicationTabBadge();
-  const { workerProfile, isProfileComplete, isWorkerProfileReady } = useWorkerProfile();
+  const { workerProfile, availabilityBlocks, isProfileComplete, isWorkerProfileReady } =
+    useWorkerProfile();
   const { photoUri } = useProfilePhoto();
   const { isTablet } = useResponsiveLayout();
   const province = workerProfile?.province ?? 'NS';
@@ -69,12 +82,14 @@ export default function WorkerDashboardScreen() {
     pendingApplications: 0,
   });
   const [shiftApplications, setShiftApplications] = useState<WorkerApplication[]>([]);
+  const [liveShifts, setLiveShifts] = useState<LiveShiftPost[]>([]);
+  const [listScope, setListScope] = useState<ClinicListingScope>('mine');
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const hasLoadedOnce = useRef(false);
   const { markVisited: markGetStartedBrowseVisited } = useGetStartedBrowseProgress();
 
-  const feedStyles = useThemedStyles(({ spacing, typography }) => ({
+  const feedStyles = useThemedStyles(({ spacing }) => ({
     feedStack: {
       gap: spacing.xl,
       width: '100%',
@@ -82,18 +97,6 @@ export default function WorkerDashboardScreen() {
     statusList: {
       gap: spacing.sm,
       width: '100%',
-    },
-    nearbyLink: {
-      alignSelf: 'flex-start' as const,
-      paddingVertical: spacing.xs,
-      ...webPointer(),
-    },
-    nearbyLinkLabel: {
-      ...typography.body,
-      fontSize: 14,
-      lineHeight: 20,
-      fontWeight: '600' as const,
-      color: colors.primary,
     },
   }));
 
@@ -106,13 +109,16 @@ export default function WorkerDashboardScreen() {
     setLoadError(false);
 
     try {
-      const [nextCounts, shiftApplicationRows] = await Promise.all([
+      const [nextCounts, shiftApplicationRows, liveShiftRows] = await Promise.all([
         getWorkerDashboardCounts(user.id, province),
         listWorkerShiftApplications(user.id),
+        // The nearby preview is secondary; never let it fail the whole dashboard.
+        listLiveShiftPosts(province).catch(() => [] as LiveShiftPost[]),
       ]);
 
       setCounts(nextCounts);
       setShiftApplications(shiftApplicationRows);
+      setLiveShifts(liveShiftRows);
       hasLoadedOnce.current = true;
     } catch {
       setLoadError(true);
@@ -140,6 +146,17 @@ export default function WorkerDashboardScreen() {
     const merged = [...upcomingConfirmed, ...upcomingInProgress];
     return merged.slice(0, HOME_STATUS_PREVIEW);
   }, [upcomingConfirmed, upcomingInProgress]);
+
+  const nearbyShifts = useMemo(() => {
+    const excludedShiftIds = getWorkerOpenListExcludedShiftIds(shiftApplications);
+    return filterAndSortLiveShifts(
+      liveShifts,
+      workerProfile,
+      availabilityBlocks,
+      DEFAULT_WORKER_FILLIN_BROWSE_FILTERS,
+    ).filter((shift) => !excludedShiftIds.has(shift.id));
+  }, [availabilityBlocks, liveShifts, shiftApplications, workerProfile]);
+  const nearbyPreview = nearbyShifts.slice(0, HOME_STATUS_PREVIEW);
 
   const attentionItems = useMemo(
     () =>
@@ -189,6 +206,64 @@ export default function WorkerDashboardScreen() {
 
   const statusHub = WORKER_STATUS_HUB;
   const hasActiveFillIns = myFillIns.length > 0;
+
+  const myFillInsSection = (
+    <CoverageFeedSection
+      title="My fill-ins"
+      count={hasActiveFillIns ? myFillIns.length : undefined}
+      accent="primary"
+      icon={FILL_IN_ICON.outline}
+      onViewAll={hasActiveFillIns ? () => router.push(WORKER_PENDING_FILLINS) : undefined}>
+      {hasActiveFillIns ? (
+        <View style={feedStyles.statusList}>
+          {myFillIns.map((application) => (
+            <WorkerApplicationListCard
+              key={application.id}
+              application={application}
+              returnTo="dashboard-fill-ins"
+              compact
+            />
+          ))}
+        </View>
+      ) : (
+        <DashboardEmptyState
+          icon={FILL_IN_ICON.outline}
+          title="No active fill-ins"
+          message="We’ll text you when a clinic needs cover."
+          accent="primary"
+        />
+      )}
+    </CoverageFeedSection>
+  );
+
+  const nearbySection = (
+    <CoverageFeedSection
+      title="Nearby fill-ins"
+      count={nearbyShifts.length > 0 ? nearbyShifts.length : undefined}
+      accent="primary"
+      icon={FILL_IN_ICON.outline}
+      onViewAll={nearbyShifts.length > 0 ? () => router.push(WORKER_OPEN_FILLINS) : undefined}>
+      {nearbyPreview.length > 0 ? (
+        <CoverageCardGrid>
+          {nearbyPreview.map((shift) => (
+            <FillInListingCard
+              key={shift.id}
+              shift={shift}
+              distanceLabel={shift.distanceLabel}
+              onPress={() => router.push(getWorkerShiftDetailRoute(shift.id, 'dashboard-fill-ins'))}
+            />
+          ))}
+        </CoverageCardGrid>
+      ) : (
+        <DashboardEmptyState
+          icon={FILL_IN_ICON.outline}
+          title="No open fill-ins nearby yet"
+          message="We’ll text you when same-day cover opens near you."
+          accent="primary"
+        />
+      )}
+    </CoverageFeedSection>
+  );
 
   const dashboardBody = (
     <DashboardBodyLayout
@@ -264,45 +339,21 @@ export default function WorkerDashboardScreen() {
         <FadeInSection delayMs={120}>
           <View style={feedStyles.feedStack}>
             {statusHub ? (
-              <CoverageFeedSection
-                title="My fill-ins"
-                count={hasActiveFillIns ? myFillIns.length : undefined}
-                accent="primary"
-                icon={FILL_IN_ICON.outline}
-                onViewAll={hasActiveFillIns ? () => router.push(WORKER_PENDING_FILLINS) : undefined}>
-                {hasActiveFillIns ? (
-                  <View style={feedStyles.statusList}>
-                    {myFillIns.map((application) => (
-                      <WorkerApplicationListCard
-                        key={application.id}
-                        application={application}
-                        returnTo="dashboard-fill-ins"
-                        compact
-                      />
-                    ))}
-                  </View>
-                ) : (
-                  <DashboardEmptyState
-                    icon={FILL_IN_ICON.outline}
-                    title="No active fill-ins"
-                    message="We’ll text you when a clinic needs cover."
-                    accent="primary"
-                  />
-                )}
-              </CoverageFeedSection>
-            ) : null}
-
-            <Pressable
-              accessibilityRole="link"
-              accessibilityLabel="See nearby open fill-ins"
-              onPress={() => router.push(WORKER_OPEN_FILLINS)}
-              style={({ pressed, hovered }) => [
-                feedStyles.nearbyLink,
-                webHover(hovered, pressed, webListRowHoverStyles(colors)),
-                pressed && { opacity: 0.85 },
-              ]}>
-              <Text style={feedStyles.nearbyLinkLabel}>Nearby open fill-ins</Text>
-            </Pressable>
+              <>
+                <ClinicNearbyToggle
+                  selected={listScope}
+                  onChange={setListScope}
+                  mineLabel="My fill-ins"
+                  otherLabel="Nearby"
+                  accent="primary"
+                />
+                <FadeSwap swapKey={listScope}>
+                  {listScope === 'nearby' ? nearbySection : myFillInsSection}
+                </FadeSwap>
+              </>
+            ) : (
+              nearbySection
+            )}
           </View>
         </FadeInSection>
       }

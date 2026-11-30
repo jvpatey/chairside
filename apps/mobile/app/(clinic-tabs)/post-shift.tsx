@@ -179,7 +179,7 @@ export default function PostShiftScreen() {
       gap: spacing.md,
     },
     footer: {
-      gap: spacing.sm,
+      gap: spacing.md,
     },
     costLine: {
       ...typography.subtitle,
@@ -395,9 +395,8 @@ export default function PostShiftScreen() {
         onBack={handleBack}
         footer={footer}
       >
-        <FormErrorBanner message={formError} />
-
         <View style={styles.form}>
+        <FormErrorBanner message={formError} />
         {!isEditing ? (
           <View style={styles.section}>
             <FormSectionHeader

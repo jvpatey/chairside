@@ -121,6 +121,24 @@ export function WorkerOtpAuthForm({
       fontWeight: '600' as const,
       color: colors.primary,
     },
+    resendButton: {
+      minHeight: 44,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: colors.separator,
+      backgroundColor: colors.surface,
+      alignItems: 'center' as const,
+      justifyContent: 'center' as const,
+      ...webPointer(),
+    },
+    resendButtonHovered: {
+      backgroundColor: colors.fillSubtle,
+    },
+    resendButtonLabel: {
+      fontSize: 15,
+      fontWeight: '600' as const,
+      color: colors.primary,
+    },
     resendDisabledLabel: {
       fontSize: 15,
       fontWeight: '600' as const,
@@ -167,12 +185,11 @@ export function WorkerOtpAuthForm({
                 })();
               }}
               style={({ pressed, hovered }) => [
-                styles.changeContact,
-                canResend && webHover(hovered, pressed, styles.changeContactHovered),
+                styles.resendButton,
+                canResend && webHover(hovered, pressed, styles.resendButtonHovered),
                 pressed && canResend && { opacity: 0.75 },
               ]}>
-              <Text
-                style={canResend ? styles.changeContactLabel : styles.resendDisabledLabel}>
+              <Text style={canResend ? styles.resendButtonLabel : styles.resendDisabledLabel}>
                 {resendLabel}
               </Text>
             </Pressable>
