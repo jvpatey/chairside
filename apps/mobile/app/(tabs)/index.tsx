@@ -83,7 +83,8 @@ export default function WorkerDashboardScreen() {
   });
   const [shiftApplications, setShiftApplications] = useState<WorkerApplication[]>([]);
   const [liveShifts, setLiveShifts] = useState<LiveShiftPost[]>([]);
-  const [listScope, setListScope] = useState<ClinicListingScope>('mine');
+  // null = automatic: Nearby when there are no active fill-ins, My fill-ins otherwise.
+  const [pickedScope, setPickedScope] = useState<ClinicListingScope | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const hasLoadedOnce = useRef(false);
@@ -206,6 +207,8 @@ export default function WorkerDashboardScreen() {
 
   const statusHub = WORKER_STATUS_HUB;
   const hasActiveFillIns = myFillIns.length > 0;
+  const listScope: ClinicListingScope =
+    pickedScope ?? (hasActiveFillIns ? 'mine' : 'nearby');
 
   const myFillInsSection = (
     <CoverageFeedSection
@@ -342,7 +345,7 @@ export default function WorkerDashboardScreen() {
               <>
                 <ClinicNearbyToggle
                   selected={listScope}
-                  onChange={setListScope}
+                  onChange={setPickedScope}
                   mineLabel="My fill-ins"
                   otherLabel="Nearby"
                   accent="primary"
