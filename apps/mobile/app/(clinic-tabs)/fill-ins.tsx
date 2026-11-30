@@ -37,6 +37,7 @@ import { ConfirmedFillInCard } from '@/components/clinic/ConfirmedFillInCard';
 import { FillInBalanceCard } from '@/components/clinic/FillInBalanceCard';
 import { ShiftPostingFilters } from '@/components/clinic/PostingFilters';
 import { HiringCelebrationModal } from '@/components/celebration/HiringCelebrationModal';
+import { OnboardingButton } from '@/components/onboarding/OnboardingButton';
 import { DashboardErrorBanner } from '@/components/dashboard/DashboardErrorBanner';
 import { DashboardQuickActionsRow } from '@/components/dashboard/DashboardQuickActionsRow';
 import { DashboardSectionHeader } from '@/components/dashboard/DashboardSectionHeader';
@@ -114,9 +115,16 @@ function animateFillInsColumnLayout() {
 const LIST_BODY_ENTER = FadeIn.duration(220);
 const LIST_BODY_EXIT = FadeOut.duration(140);
 
+const SCREEN_SUBTITLE =
+  'Dental professionals are texted when you post — you’ll get a text when someone requests.';
+/** Phone layout hides the search/filter row until the list is long enough to need it. */
+const MIN_FILL_INS_FOR_SEARCH = 5;
+
 export default function ClinicFillInsScreen() {
   const { colors } = useTheme();
   const { isWide } = useResponsiveLayout();
+  // Phone/narrow layout: trim the stack above the list so live fill-ins show first.
+  const compact = !isWide;
   const { user } = useAuth();
   const { clinicId, scopedLocationIds, isGroup, accessibleLocations, isOwner, locationScope } =
     useClinicActingContext();
@@ -236,6 +244,22 @@ export default function ClinicFillInsScreen() {
     modeSwitch: {
       flex: 1,
     },
+    // Scope toggle + compact Post button; wraps below the toggle on very narrow screens.
+    controlRow: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      justifyContent: 'space-between' as const,
+      flexWrap: 'wrap' as const,
+      gap: spacing.sm,
+    },
+    postButton: {
+      alignSelf: 'center' as const,
+    },
+    // Matches the scope toggle's height so the two controls line up.
+    postButtonSurface: {
+      minHeight: 52,
+      paddingHorizontal: spacing.lg,
+    },
   }));
 
   const filteredShifts = useMemo(
@@ -346,6 +370,11 @@ export default function ClinicFillInsScreen() {
         shiftDateFilter !== 'all')) ||
     (fillInsListMode === 'active' &&
       (shiftStatusFilter !== 'open' || shiftRoleTypeFilter !== 'all' || shiftDateFilter !== 'all'));
+
+  // Phone: a one-or-two item list doesn't need search/filters. Keep the row whenever the clinic
+  // has an active search/filter so it can always be cleared.
+  const showShiftSearch =
+    !compact || shifts.length >= MIN_FILL_INS_FOR_SEARCH || hasShiftSearch || hasShiftFilters;
 
   const handleFillInsListModeChange = (value: FillInsListMode) => {
     if (value === fillInsListMode) return;
@@ -469,7 +498,7 @@ export default function ClinicFillInsScreen() {
     return (
       <Screen
         title="Fill-ins"
-        subtitle="Dental professionals are texted when you post — you’ll get a text when someone requests."
+        subtitle={compact ? undefined : SCREEN_SUBTITLE}
         refreshing={refreshing}
         onRefresh={onRefresh}
         refreshAccent="secondary"
@@ -485,7 +514,7 @@ export default function ClinicFillInsScreen() {
       {upgradePrompt}
       <Screen
         title="Fill-ins"
-        subtitle="Dental professionals are texted when you post — you’ll get a text when someone requests."
+        subtitle={compact ? undefined : SCREEN_SUBTITLE}
         refreshing={refreshing}
         onRefresh={onRefresh}
         refreshAccent="secondary"
@@ -498,26 +527,40 @@ export default function ClinicFillInsScreen() {
           {postedNotice ? (
             <FormSuccessBanner message="Fill-in posted — texts are going out to matching professionals." />
           ) : null}
-          <DashboardQuickActionsRow
-            actions={[
-              {
-                label: 'Post fill-in',
-                description: 'We’ll text matching professionals',
-                icon: FILL_IN_ICON.outline,
-                variant: 'secondary',
-                dimmed: fillInLimitReached,
-                onPress: handlePostFillInPress,
-              },
-            ]}
-          />
+          {compact ? null : (
+            <DashboardQuickActionsRow
+              actions={[
+                {
+                  label: 'Post fill-in',
+                  description: 'We’ll text matching professionals',
+                  icon: FILL_IN_ICON.outline,
+                  variant: 'secondary',
+                  dimmed: fillInLimitReached,
+                  onPress: handlePostFillInPress,
+                },
+              ]}
+            />
+          )}
 
-          <ClinicNearbyToggle
-            selected={listScope}
-            onChange={setListScope}
-            mineLabel="Your fill-ins"
-            otherLabel="Other clinics"
-            accent="secondary"
-          />
+          <View style={styles.controlRow}>
+            <ClinicNearbyToggle
+              selected={listScope}
+              onChange={setListScope}
+              mineLabel="Your fill-ins"
+              otherLabel="Other clinics"
+              accent="secondary"
+            />
+            {compact ? (
+              <OnboardingButton
+                label="+ Post"
+                accent="secondary"
+                variant={fillInLimitReached ? 'secondary' : 'primary'}
+                onPress={handlePostFillInPress}
+                style={styles.postButton}
+                buttonStyle={styles.postButtonSurface}
+              />
+            ) : null}
+          </View>
 
           <FadeSwap swapKey={listScope} style={styles.wrap}>
           {listScope === 'nearby' ? (
@@ -531,6 +574,7 @@ export default function ClinicFillInsScreen() {
               canBuy={fillInCreditPackage != null}
               buying={isPurchasingFillIn}
               onBuy={() => void handleBuyFillIn()}
+              compact={compact}
             />
           ) : null}
 
@@ -547,9 +591,11 @@ export default function ClinicFillInsScreen() {
               ]}
             >
               <View style={[styles.section, equalEmptyColumns ? styles.sectionWide : null]}>
-                <DashboardSectionHeader
-                  title={sectionTitleWithCount('Your fill-ins', activeFillInCount)}
-                />
+                {compact ? null : (
+                  <DashboardSectionHeader
+                    title={sectionTitleWithCount('Your fill-ins', activeFillInCount)}
+                  />
+                )}
                 <AnimateHeight
                   enabled={isWide && !equalEmptyColumns}
                   style={[styles.columnPanel, equalEmptyColumns ? styles.columnPanelWide : null]}
@@ -580,46 +626,48 @@ export default function ClinicFillInsScreen() {
                     </View>
                   ) : (
                     <>
-                      <ListSearchFilterRow
-                        value={shiftSearchQuery}
-                        onChange={setShiftSearchQuery}
-                        placeholder="Search date or role type"
-                        accessibilityLabel="Search fill-ins"
-                        filter={
-                          <ShiftPostingFilters
-                            statusOptions={
-                              fillInsListMode === 'history'
-                                ? HISTORY_SHIFT_STATUS_FILTER_OPTIONS
-                                : undefined
-                            }
-                            includeStatusInSheet={fillInsListMode === 'history'}
-                            includeDateInSheet={fillInsListMode === 'history'}
-                            defaults={
-                              fillInsListMode === 'history'
-                                ? {
-                                    statusFilter: 'all',
-                                    roleTypeFilter: 'all',
-                                    shiftDateFilter: 'all',
-                                    sort: DEFAULT_CLINIC_FILL_IN_SORT,
-                                  }
-                                : {
-                                    statusFilter: 'open',
-                                    roleTypeFilter: 'all',
-                                    shiftDateFilter: 'all',
-                                    sort: DEFAULT_CLINIC_FILL_IN_SORT,
-                                  }
-                            }
-                            statusFilter={shiftStatusFilter}
-                            roleTypeFilter={shiftRoleTypeFilter}
-                            shiftDateFilter={shiftDateFilter}
-                            sort={shiftSort}
-                            onStatusChange={setShiftStatusFilter}
-                            onRoleTypeChange={setShiftRoleTypeFilter}
-                            onShiftDateChange={setShiftDateFilter}
-                            onSortChange={setShiftSort}
-                          />
-                        }
-                      />
+                      {showShiftSearch ? (
+                        <ListSearchFilterRow
+                          value={shiftSearchQuery}
+                          onChange={setShiftSearchQuery}
+                          placeholder="Search date or role type"
+                          accessibilityLabel="Search fill-ins"
+                          filter={
+                            <ShiftPostingFilters
+                              statusOptions={
+                                fillInsListMode === 'history'
+                                  ? HISTORY_SHIFT_STATUS_FILTER_OPTIONS
+                                  : undefined
+                              }
+                              includeStatusInSheet={fillInsListMode === 'history'}
+                              includeDateInSheet={fillInsListMode === 'history'}
+                              defaults={
+                                fillInsListMode === 'history'
+                                  ? {
+                                      statusFilter: 'all',
+                                      roleTypeFilter: 'all',
+                                      shiftDateFilter: 'all',
+                                      sort: DEFAULT_CLINIC_FILL_IN_SORT,
+                                    }
+                                  : {
+                                      statusFilter: 'open',
+                                      roleTypeFilter: 'all',
+                                      shiftDateFilter: 'all',
+                                      sort: DEFAULT_CLINIC_FILL_IN_SORT,
+                                    }
+                              }
+                              statusFilter={shiftStatusFilter}
+                              roleTypeFilter={shiftRoleTypeFilter}
+                              shiftDateFilter={shiftDateFilter}
+                              sort={shiftSort}
+                              onStatusChange={setShiftStatusFilter}
+                              onRoleTypeChange={setShiftRoleTypeFilter}
+                              onShiftDateChange={setShiftDateFilter}
+                              onSortChange={setShiftSort}
+                            />
+                          }
+                        />
+                      ) : null}
                       <FileTabWell
                         tabs={fillInsListTabs}
                         selected={fillInsListMode}

@@ -5,31 +5,28 @@ import { LayoutAnimation, Platform, Text, UIManager, View } from 'react-native';
 import { ShiftPostDetailView } from '@/components/clinic/ShiftPostDetailView';
 import { ShiftPostManageMenu } from '@/components/clinic/ShiftPostManageMenu';
 import { ShiftPostStatusBadge } from '@/components/clinic/ShiftPostStatusBadge';
-import { ClinicLogoAvatar } from '@/components/clinic/ClinicLogoAvatar';
 import { OnboardingButton } from '@/components/onboarding/OnboardingButton';
 import { CountBadge, formatRequestCountLabel } from '@/components/ui/CountBadge';
 import { BadgeRow } from '@/components/ui/BadgeRow';
-import { BrowseListRow } from '@/components/ui/BrowseListRow';
 import { ExpandableSurfaceCard } from '@/components/ui/ExpandableSurfaceCard';
-import { ListingClinicSubtitle } from '@/components/ui/ListingMetaIconRow';
 import { FeaturedListingBadge } from '@/components/worker/FeaturedListingBadge';
 import { useFeaturedListingTreatment } from '@/components/worker/featuredListingTreatment';
 import { useClinicBilling } from '@/contexts/ClinicBillingContext';
 import { useClinicProfile } from '@/contexts/ClinicProfileContext';
-import { useClinicLogoUri } from '@/hooks/useClinicLogoUri';
-import { useResolvedClinicLogoPath } from '@/hooks/useResolvedClinicLogoPath';
-import { resolveClinicJobLocationLabel, resolveClinicJobLocationParts } from '@/lib/clinicPostingListDisplay';
-import { buildFillInListingMetaRows } from '@/lib/listingCardDisplay';
+import { resolveClinicJobLocationLabel } from '@/lib/clinicPostingListDisplay';
+import { formatListingPostedDate } from '@/lib/listingCardDisplay';
 import {
-  formatShiftPostMeta,
+  formatShiftPostDateLabel,
   formatShiftPostRoleTitle,
+  HOURS_TO_BE_DISCUSSED_LABEL,
 } from '@/lib/shiftPostDisplay';
 import {
   getClinicShiftApplicantsRoute,
   getEditShiftRoute,
   type FillInReturnTarget,
 } from '@/lib/routing';
-import { fontSemibold, useThemedStyles, type GradientAccent } from '@/theme';
+import { formatTimeRangePreview } from '@/lib/time';
+import { fontBold, fontSemibold, useTheme, useThemedStyles, type GradientAccent } from '@/theme';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -64,23 +61,22 @@ export function FillInPostingCard({
   accent = 'secondary',
   embedded = false,
 }: FillInPostingCardProps) {
+  const { colors } = useTheme();
   const { billing } = useClinicBilling();
   const featuredTreatment = useFeaturedListingTreatment(accent);
   const { clinicProfile, locations, isGroup } = useClinicProfile();
-  const logoStoragePath = useResolvedClinicLogoPath(shift.location_id);
-  const logoUri = useClinicLogoUri(logoStoragePath);
-  const clinicName = clinicProfile?.clinic_name?.trim() || 'Your clinic';
-  const { siteName, placeLabel } = resolveClinicJobLocationParts(shift, locations, clinicProfile);
-  const location = resolveClinicJobLocationLabel(shift, locations, clinicProfile);
-  const subtitleName = isGroup ? siteName || clinicName : clinicName;
-  const whenLabel = formatShiftPostMeta(shift);
+  const brandColor = accent === 'secondary' ? colors.secondary : colors.primary;
+
+  const dateLabel = formatShiftPostDateLabel(shift.shift_date);
+  const hoursLabel = shift.hours_tbd
+    ? HOURS_TO_BE_DISCUSSED_LABEL
+    : (formatTimeRangePreview(shift.start_time, shift.end_time) ?? 'Hours TBD');
   const roleTitle = formatShiftPostRoleTitle(shift.role_type);
-  const metaRows = buildFillInListingMetaRows({
-    location: placeLabel,
-    shiftMeta: null,
-    postedAt: shift.created_at,
-    viewCount,
-  });
+  // Every card in this list is the clinic's own post, so the clinic name and city are
+  // redundant. Group accounts keep the site so multi-location posts stay distinguishable.
+  const location = isGroup ? resolveClinicJobLocationLabel(shift, locations, clinicProfile) : '';
+  const postedLabel = formatListingPostedDate(shift.created_at);
+  const metaLine = [location, postedLabel].filter(Boolean).join(' · ');
 
   const styles = useThemedStyles(({ colors, spacing }) => ({
     actions: {
@@ -94,17 +90,50 @@ export function FillInPostingCard({
     actionButton: {
       flex: 1,
     },
-    subtitleStack: {
+    header: {
       gap: spacing.xs,
       minWidth: 0,
-      alignSelf: 'stretch' as const,
     },
-    roleLine: {
-      fontSize: 14,
+    titleRow: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      justifyContent: 'space-between' as const,
+      gap: spacing.sm,
+    },
+    title: {
+      flex: 1,
+      minWidth: 0,
+      fontSize: 17,
+      lineHeight: 22,
+      fontFamily: fontBold,
+      fontWeight: '700' as const,
+      letterSpacing: -0.3,
+      color: colors.labelPrimary,
+    },
+    detailLine: {
+      fontSize: 15,
       lineHeight: 20,
+    },
+    hours: {
       fontFamily: fontSemibold,
       fontWeight: '600' as const,
-      color: colors.secondary,
+      color: colors.labelPrimary,
+    },
+    separator: {
+      color: colors.labelTertiary,
+    },
+    role: {
+      fontFamily: fontSemibold,
+      fontWeight: '600' as const,
+      color: brandColor,
+    },
+    meta: {
+      fontSize: 13,
+      lineHeight: 18,
+      color: colors.labelSecondary,
+    },
+    badges: {
+      marginTop: spacing.xs,
     },
   }));
 
@@ -116,36 +145,37 @@ export function FillInPostingCard({
   const reviewLabel =
     applicationCount === 1 ? 'Review applicant' : `Review ${applicationCount} applicants`;
   const isFeatured = shift.status === 'live' && Boolean(billing?.hasPriorityListing);
-  /** Always under the subtitle so long group site names keep full width. */
-  const statusBadges = (
-    <BadgeRow>
-      {isFeatured ? <FeaturedListingBadge accent={accent} size="sm" /> : null}
-      <ShiftPostStatusBadge status={shift.status} shiftDate={shift.shift_date} />
-    </BadgeRow>
-  );
+  const showBadges = isFeatured || pendingRequestCount > 0;
 
   const header = (
-    <BrowseListRow
-      paddingless
-      avatar={<ClinicLogoAvatar clinicName={clinicName} logoUri={logoUri} size={44} />}
-      title={whenLabel}
-      subtitle={
-        <View style={styles.subtitleStack}>
-          <Text style={styles.roleLine} numberOfLines={1}>
-            {roleTitle}
-          </Text>
-          <ListingClinicSubtitle name={subtitleName} isGroup={isGroup} />
-          {statusBadges}
+    <View style={styles.header}>
+      <View style={styles.titleRow}>
+        <Text style={styles.title} numberOfLines={1}>
+          {dateLabel}
+        </Text>
+        <ShiftPostStatusBadge status={shift.status} shiftDate={shift.shift_date} />
+      </View>
+      <Text style={styles.detailLine} numberOfLines={2}>
+        <Text style={styles.hours}>{hoursLabel}</Text>
+        <Text style={styles.separator}>{'  ·  '}</Text>
+        <Text style={styles.role}>{roleTitle}</Text>
+      </Text>
+      {metaLine ? (
+        <Text style={styles.meta} numberOfLines={1}>
+          {metaLine}
+        </Text>
+      ) : null}
+      {showBadges ? (
+        <View style={styles.badges}>
+          <BadgeRow>
+            {isFeatured ? <FeaturedListingBadge accent={accent} size="sm" /> : null}
+            {pendingRequestCount > 0 ? (
+              <CountBadge label={formatRequestCountLabel(pendingRequestCount)} />
+            ) : null}
+          </BadgeRow>
         </View>
-      }
-      metaRows={metaRows}
-      contentAccessory={
-        pendingRequestCount > 0 ? (
-          <CountBadge label={formatRequestCountLabel(pendingRequestCount)} />
-        ) : null
-      }
-      showChevron={false}
-    />
+      ) : null}
+    </View>
   );
 
   return (
@@ -161,7 +191,6 @@ export function FillInPostingCard({
         variant="embedded"
         showStatusBadge={false}
         accent={accent}
-        locationLabel={isGroup ? location || null : null}
         viewCount={viewCount}
         applicantCount={applicationCount}
       />

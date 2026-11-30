@@ -101,9 +101,13 @@ function shiftDetails(input: {
   shiftDate?: string | null;
   startTime?: string | null;
   endTime?: string | null;
+  /** Clinic chose "hours to be discussed" (times are null). */
+  hoursTbd?: boolean | null;
 }): string {
   const date = input.shiftDate?.trim() ? formatSmsDate(input.shiftDate) : null;
-  const range = formatSmsTimeRange(input.startTime, input.endTime);
+  const range = input.hoursTbd
+    ? 'hours to be discussed'
+    : formatSmsTimeRange(input.startTime, input.endTime);
   const parts = [date, range].filter(Boolean);
   return parts.length > 0 ? parts.join(', ') : 'schedule TBD';
 }
@@ -120,6 +124,7 @@ export function buildFillInSms(input: {
   shiftDate?: string | null;
   startTime?: string | null;
   endTime?: string | null;
+  hoursTbd?: boolean | null;
   compensation?: string | null;
   isUpdate?: boolean;
   /** When set, include "Reply YES {code} to request." */
@@ -212,6 +217,7 @@ export function buildClinicCoverRequestSms(input: {
   shiftDate?: string | null;
   startTime?: string | null;
   endTime?: string | null;
+  hoursTbd?: boolean | null;
   decisionUrl: string;
 }): string {
   const details = shiftDetails(input);
@@ -233,6 +239,7 @@ export function buildFillInDecisionSms(input: {
   shiftDate?: string | null;
   startTime?: string | null;
   endTime?: string | null;
+  hoursTbd?: boolean | null;
   detailsUrl?: string | null;
 }): string {
   const details = shiftDetails(input);

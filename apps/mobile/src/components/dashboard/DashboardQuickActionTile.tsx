@@ -27,6 +27,11 @@ type DashboardQuickActionTileProps = {
   stacked?: boolean;
   /** Stacked phone tile even when the window is tablet-sized (marketing preview). */
   forcePhoneLayout?: boolean;
+  /**
+   * Slim phone tile: icon + label on one line, description hidden. The label still feeds the
+   * accessibility label, so screen readers keep the full text.
+   */
+  dense?: boolean;
   onPress: () => void;
 };
 
@@ -41,12 +46,13 @@ export function DashboardQuickActionTile({
   accessibilityHint,
   stacked = false,
   forcePhoneLayout = false,
+  dense = false,
   onPress,
 }: DashboardQuickActionTileProps) {
   const { colors } = useTheme();
   const { isTablet } = useResponsiveLayout();
   const useStackedLayout = stacked || forcePhoneLayout;
-  const showChevron = Platform.OS !== 'web' && isTablet && !useStackedLayout;
+  const showChevron = Platform.OS !== 'web' && isTablet && !useStackedLayout && !dense;
   const isVisuallyMuted = disabled || dimmed;
   const accent = variant === 'primary' ? 'primary' : 'secondary';
   const accentColor = resolveAccentColor(colors, accent);
@@ -57,12 +63,12 @@ export function DashboardQuickActionTile({
       flex: 1,
       width: '100%' as const,
       borderRadius: radii.lg,
-      paddingHorizontal: useStackedLayout ? spacing.sm + 4 : spacing.md,
-      paddingVertical: compact ? spacing.sm + 2 : spacing.md,
+      paddingHorizontal: dense ? spacing.sm + 2 : useStackedLayout ? spacing.sm + 4 : spacing.md,
+      paddingVertical: dense ? spacing.sm : compact ? spacing.sm + 2 : spacing.md,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.separator,
       backgroundColor: colors.surface,
-      minHeight: compact ? 72 : useStackedLayout ? 104 : 76,
+      minHeight: dense ? 52 : compact ? 72 : useStackedLayout ? 104 : 76,
       justifyContent: 'center',
       ...webPointer(),
       ...webOnlyStyle({
@@ -82,9 +88,9 @@ export function DashboardQuickActionTile({
       gap: spacing.sm,
     },
     iconBadge: {
-      width: 36,
-      height: 36,
-      borderRadius: 10,
+      width: dense ? 28 : 36,
+      height: dense ? 28 : 36,
+      borderRadius: dense ? 8 : 10,
       alignItems: 'center',
       justifyContent: 'center',
       flexShrink: 0,
@@ -107,8 +113,8 @@ export function DashboardQuickActionTile({
       opacity: 0.52,
     },
     label: {
-      fontSize: useStackedLayout ? 14 : 15,
-      lineHeight: useStackedLayout ? 18 : 20,
+      fontSize: useStackedLayout || dense ? 14 : 15,
+      lineHeight: useStackedLayout || dense ? 18 : 20,
       fontFamily: fontSemibold,
       fontWeight: '600',
       color: colors.labelPrimary,
@@ -180,9 +186,11 @@ export function DashboardQuickActionTile({
             <Text style={styles.label} numberOfLines={1}>
               {label}
             </Text>
-            <Text style={styles.description} numberOfLines={1}>
-              {description}
-            </Text>
+            {dense ? null : (
+              <Text style={styles.description} numberOfLines={1}>
+                {description}
+              </Text>
+            )}
           </View>
           {showChevron ? (
             <Ionicons name="chevron-forward" size={18} color={colors.labelTertiary} style={styles.chevron} />

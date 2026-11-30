@@ -79,6 +79,8 @@ export type ShiftPost = {
   shift_date: string | null;
   start_time: string | null;
   end_time: string | null;
+  /** Clinic fill-in where hours are to be discussed (times are null). */
+  hours_tbd?: boolean | null;
   compensation: string | null;
   urgency: ShiftUrgency;
   description: string | null;
@@ -133,8 +135,11 @@ export type CreateJobPostInput = {
 export type CreateShiftPostInput = {
   role_type: RoleType;
   shift_date: string;
-  start_time: string;
-  end_time: string;
+  /** Required unless hours_tbd is true. */
+  start_time?: string | null;
+  end_time?: string | null;
+  /** Hours to be discussed: times must be omitted. */
+  hours_tbd?: boolean;
   compensation?: string;
   urgency?: ShiftUrgency;
   description?: string;
@@ -419,8 +424,9 @@ export async function createShiftPost(
       posted_by_title: input.posted_by_title ?? null,
       role_type: input.role_type,
       shift_date: input.shift_date,
-      start_time: input.start_time,
-      end_time: input.end_time,
+      hours_tbd: input.hours_tbd === true,
+      start_time: input.hours_tbd ? null : (input.start_time ?? null),
+      end_time: input.hours_tbd ? null : (input.end_time ?? null),
       compensation: input.compensation ?? null,
       urgency: input.urgency ?? 'normal',
       description: input.description ?? null,
@@ -459,8 +465,14 @@ export async function updateShiftPost(
 
   if (input.role_type !== undefined) patch.role_type = input.role_type;
   if (input.shift_date !== undefined) patch.shift_date = input.shift_date;
-  if (input.start_time !== undefined) patch.start_time = input.start_time;
-  if (input.end_time !== undefined) patch.end_time = input.end_time;
+  if (input.hours_tbd !== undefined) patch.hours_tbd = input.hours_tbd === true;
+  if (input.hours_tbd === true) {
+    patch.start_time = null;
+    patch.end_time = null;
+  } else {
+    if (input.start_time !== undefined) patch.start_time = input.start_time;
+    if (input.end_time !== undefined) patch.end_time = input.end_time;
+  }
   if (input.compensation !== undefined) patch.compensation = input.compensation || null;
   if (input.urgency !== undefined) patch.urgency = input.urgency;
   if (input.description !== undefined) patch.description = input.description || null;
@@ -1381,6 +1393,7 @@ export type PublicShiftListing = PublicListingBase & {
   shift_date: string | null;
   start_time: string | null;
   end_time: string | null;
+  hours_tbd: boolean;
   compensation: string | null;
   urgency: ShiftUrgency | null;
 };
@@ -1429,6 +1442,7 @@ function mapPublicListing(raw: Record<string, unknown>): PublicListing | null {
       shift_date: asNullableString(raw.shift_date),
       start_time: asNullableString(raw.start_time),
       end_time: asNullableString(raw.end_time),
+      hours_tbd: raw.hours_tbd === true,
       compensation: asNullableString(raw.compensation),
       urgency: (asNullableString(raw.urgency) as ShiftUrgency | null) ?? null,
     };

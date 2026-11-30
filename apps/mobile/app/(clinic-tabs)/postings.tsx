@@ -33,6 +33,7 @@ import { RolePostingFilters } from '@/components/clinic/PostingFilters';
 import { FileTabWell } from '@/components/dashboard/FileTabWell';
 import { RolePostingCard } from '@/components/clinic/RolePostingCard';
 import { PlanUpgradeCallout } from '@/components/billing/PlanUpgradeCallout';
+import { OnboardingButton } from '@/components/onboarding/OnboardingButton';
 import { DashboardErrorBanner } from '@/components/dashboard/DashboardErrorBanner';
 import { DashboardQuickActionTile } from '@/components/dashboard/DashboardQuickActionTile';
 import { DashboardSectionHeader } from '@/components/dashboard/DashboardSectionHeader';
@@ -78,11 +79,17 @@ import { useTheme, useThemedStyles } from '@/theme';
 const LIST_BODY_ENTER = FadeIn.duration(220);
 const LIST_BODY_EXIT = FadeOut.duration(140);
 
+const SCREEN_SUBTITLE = 'Permanent roles — alert matched professionals.';
+/** Phone layout hides the search/filter row until the list is long enough to need it. */
+const MIN_ROLES_FOR_SEARCH = 5;
+
 export default function ClinicPostingsScreen() {
   const { colors } = useTheme();
   const { isTablet } = useResponsiveLayout();
   const { mode, setMode, isWide, supportsListView } = useClinicListingViewMode('roles');
   const tableMode = isWide && supportsListView;
+  // Phone/narrow layout: trim the stack above the list so live roles show first.
+  const compact = !isWide;
   const { user } = useAuth();
   const { clinicId, scopedLocationIds, isGroup, accessibleLocations } = useClinicActingContext();
   const { clinicProfile, isProfileComplete, locations } = useClinicProfile();
@@ -189,6 +196,22 @@ export default function ClinicPostingsScreen() {
     cardList: {
       gap: dashboardSectionGap(spacing),
     },
+    // Scope toggle + compact Post button; wraps below the toggle on very narrow screens.
+    controlRow: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      justifyContent: 'space-between' as const,
+      flexWrap: 'wrap' as const,
+      gap: spacing.sm,
+    },
+    postButton: {
+      alignSelf: 'center' as const,
+    },
+    // Matches the scope toggle's height so the two controls line up.
+    postButtonSurface: {
+      minHeight: 52,
+      paddingHorizontal: spacing.lg,
+    },
   }));
 
   const guardPosting = (target: Href) => {
@@ -277,7 +300,13 @@ export default function ClinicPostingsScreen() {
     [refreshBilling],
   );
 
-  const showRoleControls = !isLoading && (mainListJobs.length > 0 || filledRoleCount > 0);
+  const hasRoles = mainListJobs.length > 0 || filledRoleCount > 0;
+  // Phone: a short list doesn't need search/filters. Keep the row whenever a search or filter is
+  // active (so it can be cleared) or the web list/table toggle lives in it.
+  const showRoleControls =
+    !isLoading &&
+    hasRoles &&
+    (!compact || supportsListView || jobs.length >= MIN_ROLES_FOR_SEARCH || hasSearch || hasActiveFilters);
   const historyDetail =
     historyCounts.archived === 1 ? '1 archived role' : `${historyCounts.archived} archived roles`;
 
@@ -286,28 +315,42 @@ export default function ClinicPostingsScreen() {
       {upgradePrompt}
       <Screen
         title="Roles"
-        subtitle="Permanent openings — alert matched professionals."
+        subtitle={compact ? undefined : SCREEN_SUBTITLE}
         refreshing={refreshing}
         onRefresh={onRefresh}
         scopeAccessory={<ClinicLocationScopeSwitcher />}
       >
         <View style={styles.wrap}>
-          <DashboardQuickActionTile
-            label="Post role"
-            description="Publish a new opening"
-            icon="briefcase-outline"
-            variant="primary"
-            dimmed={roleLimitReached}
-            onPress={handlePostRolePress}
-          />
+          {compact ? null : (
+            <DashboardQuickActionTile
+              label="Post role"
+              description="Publish a new opening"
+              icon="briefcase-outline"
+              variant="primary"
+              dimmed={roleLimitReached}
+              onPress={handlePostRolePress}
+            />
+          )}
 
-          <ClinicNearbyToggle
-            selected={listScope}
-            onChange={setListScope}
-            mineLabel="Your roles"
-            otherLabel="Other clinics"
-            accent="primary"
-          />
+          <View style={styles.controlRow}>
+            <ClinicNearbyToggle
+              selected={listScope}
+              onChange={setListScope}
+              mineLabel="Your roles"
+              otherLabel="Other clinics"
+              accent="primary"
+            />
+            {compact ? (
+              <OnboardingButton
+                label="+ Post"
+                accent="primary"
+                variant={roleLimitReached ? 'secondary' : 'primary'}
+                onPress={handlePostRolePress}
+                style={styles.postButton}
+                buttonStyle={styles.postButtonSurface}
+              />
+            ) : null}
+          </View>
 
           <FadeSwap swapKey={listScope}>
           {listScope === 'nearby' ? (

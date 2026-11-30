@@ -21,6 +21,8 @@ type CoverageFeedSectionProps = {
   children: ReactNode;
   /** Quieter section chrome for secondary feeds (roles). */
   quiet?: boolean;
+  /** Smaller heading only (16pt), keeping the section's accent chrome. */
+  compact?: boolean;
 };
 
 /** Home feed section — title row + list, no nested file-tab well. */
@@ -33,7 +35,9 @@ export function CoverageFeedSection({
   onViewAll,
   children,
   quiet = false,
+  compact = false,
 }: CoverageFeedSectionProps) {
+  const smallHeading = quiet || compact;
   const { colors } = useTheme();
   const accentColor = resolveAccentColor(colors, accent);
   const accentSubtle = resolveAccentSubtle(colors, accent);
@@ -60,8 +64,8 @@ export function CoverageFeedSection({
     title: {
       flex: 1,
       minWidth: 0,
-      fontSize: quiet ? 16 : 18,
-      lineHeight: quiet ? 22 : 24,
+      fontSize: smallHeading ? 16 : 18,
+      lineHeight: smallHeading ? 22 : 24,
       fontFamily: fontSemibold,
       fontWeight: '600' as const,
       color: colors.labelPrimary,

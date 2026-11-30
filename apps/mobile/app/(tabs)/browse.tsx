@@ -384,7 +384,7 @@ export default function BrowseScreen() {
       message={
         hasActiveFilters
           ? 'Try another city, role, or distance — or check Applied and Saved.'
-          : 'Permanent openings that match your role and area will show up here.'
+          : 'Permanent roles that match your role and area will show up here.'
       }
     />
   ) : (
@@ -463,7 +463,7 @@ export default function BrowseScreen() {
   return (
     <Screen
       title="Roles"
-      subtitle="Permanent openings matched to your role and area."
+      subtitle="Permanent roles matched to your role and area."
       softHeaderDivider
       fillsContainer={fillMapViewport}
       scroll={!fillMapViewport}

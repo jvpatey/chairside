@@ -7,6 +7,11 @@ import {
 } from '../_shared/pingram.ts';
 import { capturePosthogEvent } from '../_shared/posthog.ts';
 import {
+  isSmsAllowed,
+  parseSmsAllowlist,
+  SMS_TEST_ALLOWLIST_ENV,
+} from '../_shared/smsAllowlist.ts';
+import {
   buildClinicCoverRequestSms,
   buildFillInDecisionSms,
   buildFillInSms,
@@ -213,6 +218,7 @@ function buildFillInAlertCopy(input: {
   shiftDate?: string | null;
   startTime?: string | null;
   endTime?: string | null;
+  hoursTbd?: boolean | null;
   compensation?: string | null;
   isUpdate?: boolean;
   listingUrl?: string | null;
@@ -221,8 +227,11 @@ function buildFillInAlertCopy(input: {
   const dateLabel = input.shiftDate?.trim()
     ? formatShiftDateLabel(input.shiftDate)
     : 'Schedule TBD';
-  const timeRange =
-    input.startTime && input.endTime ? formatShiftTimeRange(input.startTime, input.endTime) : null;
+  const timeRange = input.hoursTbd
+    ? 'Hours to be discussed'
+    : input.startTime && input.endTime
+      ? formatShiftTimeRange(input.startTime, input.endTime)
+      : null;
   const compensation = input.compensation?.trim();
   const compensationSuffix = compensation ? ` Compensation: ${compensation}.` : '';
   const verb = input.isUpdate ? 'updated' : 'posted';
@@ -356,6 +365,17 @@ async function pingramSendSms(
   },
 ): Promise<string | null> {
   const distinctId = input.userId?.trim() || 'sms_anonymous';
+
+  // Temporary test allowlist (SMS_TEST_ALLOWLIST). Skipped texts return normally,
+  // so the idempotency log still records them as handled and they are not retried.
+  const allowlist = parseSmsAllowlist(Deno.env.get(SMS_TEST_ALLOWLIST_ENV));
+  if (!isSmsAllowed(input.phone, allowlist)) {
+    console.log(
+      `[notify] pingram SMS skipped by ${SMS_TEST_ALLOWLIST_ENV} type=${input.type} to=${maskPhone(input.phone)}`,
+    );
+    return null;
+  }
+
   try {
     const trackingId = await pingramPost(apiKey, apiBase, '/sms', {
       type: input.type,
@@ -472,10 +492,20 @@ async function deleteInvalidPushTokens(
   }
 }
 
+/** Temporary kill switch: set the PUSH_DISABLED secret to "true" to stop all Expo push. */
+function isPushDisabled(): boolean {
+  return Deno.env.get('PUSH_DISABLED')?.trim().toLowerCase() === 'true';
+}
+
 async function sendExpoPushToUser(
   supabase: ReturnType<typeof createClient>,
   payload: ExpoPushPayload,
 ): Promise<void> {
+  if (isPushDisabled()) {
+    console.log(`[notify] expo push skipped by PUSH_DISABLED for ${payload.userId}`);
+    return;
+  }
+
   const { data: rows, error } = await supabase
     .from('user_push_tokens')
     .select('expo_push_token')
@@ -987,16 +1017,18 @@ async function sendWorkerStatusNotification(
     let shiftDate: string | null = null;
     let startTime: string | null = null;
     let endTime: string | null = null;
+    let hoursTbd = false;
     const shiftPostId = application.shift_post_id as string | null;
     if (shiftPostId) {
       const { data: shift } = await supabase
         .from('shift_posts')
-        .select('clinic_id, shift_date, start_time, end_time, status')
+        .select('clinic_id, shift_date, start_time, end_time, hours_tbd, status')
         .eq('id', shiftPostId)
         .maybeSingle();
       shiftDate = (shift?.shift_date as string | null | undefined) ?? null;
       startTime = (shift?.start_time as string | null | undefined) ?? null;
       endTime = (shift?.end_time as string | null | undefined) ?? null;
+      hoursTbd = shift?.hours_tbd === true;
       const clinicId = shift?.clinic_id as string | null | undefined;
       if (clinicId) {
         const { data: clinic } = await supabase
@@ -1022,6 +1054,7 @@ async function sendWorkerStatusNotification(
       shiftDate,
       startTime,
       endTime,
+      hoursTbd,
       detailsUrl: outcome === 'accepted' || outcome === 'declined' ? applicationUrl : null,
     });
     includeSms = Boolean(workerPhone && smsMessage);
@@ -1184,7 +1217,7 @@ async function handleApplicationInsert(
       supabase.from('clinic_profiles').select('phone').eq('id', clinicId).maybeSingle(),
       supabase
         .from('shift_posts')
-        .select('shift_date, start_time, end_time')
+        .select('shift_date, start_time, end_time, hours_tbd')
         .eq('id', shiftPostId)
         .maybeSingle(),
       createFillInDecisionToken(supabase, applicationId),
@@ -1196,6 +1229,7 @@ async function handleApplicationInsert(
       shiftDate: (shift?.shift_date as string | null | undefined) ?? null,
       startTime: (shift?.start_time as string | null | undefined) ?? null,
       endTime: (shift?.end_time as string | null | undefined) ?? null,
+      hoursTbd: shift?.hours_tbd === true,
       decisionUrl: clinicDecisionUrl,
     });
   }
@@ -1480,6 +1514,7 @@ async function handleShiftPostLive(
   const roleType = record.role_type as string;
   const startTime = record.start_time as string | undefined;
   const endTime = record.end_time as string | undefined;
+  const hoursTbd = record.hours_tbd === true;
   const compensation = record.compensation as string | null | undefined;
   const updatedAt = (record.updated_at as string | undefined) ?? shiftId;
 
@@ -1511,6 +1546,7 @@ async function handleShiftPostLive(
     shiftDate: typeof shiftDate === 'string' ? shiftDate : null,
     startTime,
     endTime,
+    hoursTbd,
     compensation,
     isUpdate: options.isUpdate === true,
     listingUrl,
@@ -1737,6 +1773,7 @@ const FILL_IN_NOTIFY_FIELDS = [
   'shift_date',
   'start_time',
   'end_time',
+  'hours_tbd',
 ] as const;
 
 const JOB_NOTIFY_FIELDS = [
@@ -1969,8 +2006,11 @@ async function handleSavedShiftPostUpdate(
     : PINGRAM_TYPES.fillInUpdated;
 
   const dateLabel = formatShiftDateLabel(shiftDate);
-  const timeRange =
-    startTime && endTime ? formatShiftTimeRange(startTime, endTime) : null;
+  const timeRange = record.hours_tbd === true
+    ? 'Hours to be discussed'
+    : startTime && endTime
+      ? formatShiftTimeRange(startTime, endTime)
+      : null;
   const detailParts = [dateLabel, timeRange].filter(Boolean).join(', ');
 
   const notifTitle = unavailable

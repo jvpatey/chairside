@@ -6,6 +6,11 @@ import {
   pingramPost,
 } from '../_shared/pingram.ts';
 import { capturePosthogEvent } from '../_shared/posthog.ts';
+import {
+  isSmsAllowed,
+  parseSmsAllowlist,
+  SMS_TEST_ALLOWLIST_ENV,
+} from '../_shared/smsAllowlist.ts';
 import { toGsmSafeSms } from '../_shared/sms.ts';
 import {
   type CoverRequestOutcome,
@@ -64,6 +69,16 @@ async function releaseEvent(supabase: Supabase, key: string): Promise<void> {
 async function sendReply(input: { to: string; from?: string; message: string }): Promise<void> {
   const apiKey = Deno.env.get('PINGRAM_API_KEY') ?? '';
   const apiBase = Deno.env.get('PINGRAM_API_URL') ?? DEFAULT_PINGRAM_API_URL;
+
+  // Same temporary test allowlist as notify (SMS_TEST_ALLOWLIST).
+  const allowlist = parseSmsAllowlist(Deno.env.get(SMS_TEST_ALLOWLIST_ENV));
+  if (!isSmsAllowed(input.to, allowlist)) {
+    console.log(
+      `[sms-inbound] reply skipped by ${SMS_TEST_ALLOWLIST_ENV} to=${maskPhone(input.to)}`,
+    );
+    return;
+  }
+
   try {
     const trackingId = await pingramPost(apiKey, apiBase, '/sms', {
       type: SMS_REPLY_TYPE,

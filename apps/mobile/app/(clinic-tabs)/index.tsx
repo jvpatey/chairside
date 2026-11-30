@@ -393,13 +393,15 @@ export default function ClinicDashboardScreen() {
     ],
   );
 
-  const liveHomeShifts = useMemo(
+  // Every open fill-in counts toward the section total; only the first five are rendered.
+  const openHomeShifts = useMemo(
     () =>
-      shifts
-        .filter((shift) => shift.status === 'live' && isTodayOrUpcomingShiftDate(shift.shift_date))
-        .slice(0, 5),
+      shifts.filter(
+        (shift) => shift.status === 'live' && isTodayOrUpcomingShiftDate(shift.shift_date),
+      ),
     [shifts],
   );
+  const liveHomeShifts = useMemo(() => openHomeShifts.slice(0, 5), [openHomeShifts]);
   const liveHomeRoles = useMemo(() => jobs.filter(isMainListJob).slice(0, 3), [jobs]);
 
   const dashboardBody = (
@@ -423,9 +425,9 @@ export default function ClinicDashboardScreen() {
             greetingName={heroGreetingName}
             statusLine={
               isProfileComplete
-                ? liveHomeShifts.length === 1
+                ? openHomeShifts.length === 1
                   ? '1 open fill-in needs coverage'
-                  : `${liveHomeShifts.length} open fill-ins · Post when you need cover`
+                  : `${openHomeShifts.length} open fill-ins · Post when you need cover`
                 : null
             }
             onStatusPress={() => router.push(CLINIC_FILL_INS)}
@@ -465,6 +467,7 @@ export default function ClinicDashboardScreen() {
       quickActions={
         <FadeInSection delayMs={100}>
           <DashboardQuickActionsRow
+            dense
             actions={[
               {
                 label: 'Post fill-in',
@@ -499,8 +502,9 @@ export default function ClinicDashboardScreen() {
         <FadeInSection delayMs={120}>
           <View style={feedStyles.feedStack}>
             <CoverageFeedSection
-              title="Needs response"
-              count={liveHomeShifts.length}
+              compact
+              title="Open fill-ins"
+              count={openHomeShifts.length}
               accent="secondary"
               icon={FILL_IN_ICON.outline}
               onViewAll={() => router.push(CLINIC_FILL_INS)}>
@@ -537,7 +541,7 @@ export default function ClinicDashboardScreen() {
 
             <CoverageFeedSection
               quiet
-              title="Permanent openings"
+              title="Live roles"
               count={liveHomeRoles.length}
               accent="primary"
               icon="briefcase-outline"

@@ -53,6 +53,33 @@ Deno.test('fill-in SMS keeps everything when it fits one segment', () => {
   assert(gsmLength(sms) <= SMS_SEGMENT_LIMIT);
 });
 
+Deno.test('fill-in SMS says hours to be discussed when times are omitted', () => {
+  const sms = buildFillInSms({
+    clinicName: 'Bayview Dental',
+    locationLabel: '',
+    shiftDate: '2026-09-27',
+    startTime: null,
+    endTime: null,
+    hoursTbd: true,
+  });
+  assertStringIncludes(sms, 'for Sep 27, hours to be discussed.');
+  assert(isGsmOnly(sms));
+  assert(gsmLength(sms) <= SMS_TWO_SEGMENT_LIMIT);
+});
+
+Deno.test('fill-in SMS with hours_tbd ignores any stray times', () => {
+  const sms = buildFillInSms({
+    clinicName: 'Bayview Dental',
+    locationLabel: '',
+    shiftDate: '2026-09-27',
+    startTime: '08:00',
+    endTime: '16:00',
+    hoursTbd: true,
+  });
+  assertStringIncludes(sms, 'hours to be discussed');
+  assert(!sms.includes('8 AM-4 PM'));
+});
+
 Deno.test('fill-in SMS drops location first, then compensation', () => {
   const base = {
     clinicName: 'Harbourfront Family & Cosmetic Dentistry',

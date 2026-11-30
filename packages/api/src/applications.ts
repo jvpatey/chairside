@@ -1651,6 +1651,7 @@ export type FillInDecisionPreview = {
   shift_date: string | null;
   start_time: string | null;
   end_time: string | null;
+  hours_tbd: boolean;
   compensation: string | null;
   clinic_name: string;
   shift_status: string;
@@ -1692,6 +1693,7 @@ function mapFillInDecisionPreview(raw: Record<string, unknown>): FillInDecisionP
     shift_date: asNullableString(raw.shift_date),
     start_time: asNullableString(raw.start_time),
     end_time: asNullableString(raw.end_time),
+    hours_tbd: raw.hours_tbd === true,
     compensation: asNullableString(raw.compensation),
     clinic_name: asNullableString(raw.clinic_name) || 'Clinic',
     shift_status: asNullableString(raw.shift_status) || 'live',

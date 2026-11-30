@@ -13,17 +13,39 @@ type FillInBalanceCardProps = {
   canBuy: boolean;
   buying: boolean;
   onBuy: () => void;
+  /**
+   * Phone layout: while the clinic still has fill-ins to spend, show just a one-line caption
+   * instead of a full banner. The full card returns when a purchase is needed.
+   */
+  compact?: boolean;
 };
 
 /**
  * Shows free fill-ins and credits. When nothing is left, owners get a one-tap buy action
  * and staff are told to ask the owner.
  */
-export function FillInBalanceCard({ state, isOwner, canBuy, buying, onBuy }: FillInBalanceCardProps) {
+export function FillInBalanceCard({
+  state,
+  isOwner,
+  canBuy,
+  buying,
+  onBuy,
+  compact = false,
+}: FillInBalanceCardProps) {
   const { colors } = useTheme();
   const needsPurchase = fillInNeedsPurchase(state);
 
   const styles = useThemedStyles(({ colors, spacing, radii }) => ({
+    caption: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: spacing.xs,
+    },
+    captionText: {
+      fontSize: 13,
+      lineHeight: 18,
+      color: colors.labelSecondary,
+    },
     card: {
       backgroundColor: colors.secondarySubtle,
       borderRadius: radii.md,
@@ -47,6 +69,15 @@ export function FillInBalanceCard({ state, isOwner, canBuy, buying, onBuy }: Fil
       color: colors.labelSecondary,
     },
   }));
+
+  if (compact && !needsPurchase) {
+    return (
+      <View style={styles.caption} accessibilityRole="summary">
+        <Ionicons name="ticket-outline" size={14} color={colors.labelSecondary} />
+        <Text style={styles.captionText}>{getFillInBalanceLine(state)}</Text>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.card} accessibilityRole="summary">

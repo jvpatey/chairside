@@ -5,6 +5,7 @@ import {
   getClinicWorkspace,
   isClinicGroupsEnabled,
   isClinicProfileComplete,
+  upsertClinicProfile,
   type ClinicLocation,
   type ClinicMembership,
   type ClinicOrganization,
@@ -205,6 +206,30 @@ export function ClinicProfileProvider({ children }: { children: ReactNode }) {
       requestRef.current += 1;
     };
   }, [user?.id, profile, profile?.role, isAuthReady]);
+
+  // The review step no longer finishes clinic setup, so stamp setup_completed_at as soon as the
+  // profile is complete. Listings (and fill-in SMS) only include clinics that have it set.
+  const autoStampAttemptedForRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isClinicProfileReady || !clinicProfile || clinicProfile.setup_completed_at) return;
+    const isOwner = !workspace?.isGroup || workspace.membership?.role === 'owner';
+    if (!isOwner) return;
+    if (!isClinicProfileComplete(clinicProfile, { locations: workspace?.locations ?? [] })) return;
+    if (autoStampAttemptedForRef.current === clinicProfile.id) return;
+    autoStampAttemptedForRef.current = clinicProfile.id;
+
+    void (async () => {
+      try {
+        await upsertClinicProfile(clinicProfile.id, {
+          setup_completed_at: new Date().toISOString(),
+        });
+        await refreshClinicProfile();
+      } catch {
+        // Allow a retry on the next profile load; listings stay hidden until this succeeds.
+        autoStampAttemptedForRef.current = null;
+      }
+    })();
+  }, [clinicProfile, isClinicProfileReady, refreshClinicProfile, workspace]);
 
   const accessibleLocations = useMemo(() => {
     if (!workspace) return [];

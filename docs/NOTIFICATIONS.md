@@ -107,6 +107,30 @@ export NOTIFY_WEBHOOK_SECRET='...'  # from Supabase Edge Function secrets
 ./scripts/test-fill-in-notify.sh [shift_id] [clinic_id] [role_type] [shift_date]
 ```
 
+### Temporary SMS test allowlist (`SMS_TEST_ALLOWLIST`)
+
+To test the real flow on production without texting real people, set the edge secret `SMS_TEST_ALLOWLIST` to a comma-separated list of numbers. While it is set:
+
+- `notify` (fill-in posts, outreach, cover-request texts to clinics, application status texts) and the inbound reply function (`pingram-sms-inbound`) only send SMS to listed numbers. Other texts are skipped with a log line.
+- In-app and Expo push alerts still go to everyone, as before.
+- Skipped texts are recorded as handled in `notification_dispatch_log`, so they are not retried later.
+- Sign-in / sign-up OTP texts (`send-auth-sms`) are **not** affected.
+- If the value is set but contains no valid numbers, nothing is texted (fails closed).
+
+Logic lives in [`_shared/smsAllowlist.ts`](../supabase/functions/_shared/smsAllowlist.ts) (tests: `_shared/smsAllowlist.test.ts`).
+
+```bash
+# Turn on (E.164 numbers)
+supabase secrets set SMS_TEST_ALLOWLIST=+19027186657,+17094500967
+supabase functions deploy notify --no-verify-jwt --use-api
+supabase functions deploy pingram-sms-inbound --no-verify-jwt --use-api
+
+# Turn off: restores normal SMS to everyone
+supabase secrets unset SMS_TEST_ALLOWLIST
+supabase functions deploy notify --no-verify-jwt --use-api
+supabase functions deploy pingram-sms-inbound --no-verify-jwt --use-api
+```
+
 ## Supabase
 
 ### Migration

@@ -25,6 +25,7 @@ import { FormScreen } from '@/components/ui/FormScreen';
 import { PageLoadingDetail } from '@/components/ui/PageLoadingState';
 import { FormErrorBanner } from '@/components/ui/FormErrorBanner';
 import { FormSectionHeader } from '@/components/ui/FormSectionHeader';
+import { SettingsToggleRow } from '@/components/ui/SettingsToggleRow';
 import { FillInSmsPreview } from '@/components/worker/FillInSmsPreview';
 import { useAuth } from '@/contexts/AuthContext';
 import { useClinicProfile } from '@/contexts/ClinicProfileContext';
@@ -48,6 +49,7 @@ function applyShiftToForm(shift: ShiftPost) {
   return {
     roleType: shift.role_type,
     shiftDate: shift.shift_date ?? '',
+    hoursTbd: shift.hours_tbd === true,
     startTime: normalizeTime24h(shift.start_time),
     endTime: normalizeTime24h(shift.end_time),
     compensation: shift.compensation ?? '',
@@ -81,6 +83,7 @@ export default function PostShiftScreen() {
 
   const [roleType, setRoleType] = useState<RoleType>('hygienist');
   const [shiftDate, setShiftDate] = useState(todayISO());
+  const [hoursTbd, setHoursTbd] = useState(false);
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
   const [compensation, setCompensation] = useState('');
@@ -209,6 +212,7 @@ export default function PostShiftScreen() {
       const form = applyShiftToForm(shift);
       setRoleType(form.roleType);
       setShiftDate(form.shiftDate);
+      setHoursTbd(form.hoursTbd);
       setStartTime(form.startTime);
       setEndTime(form.endTime);
       setCompensation(form.compensation);
@@ -247,18 +251,20 @@ export default function PostShiftScreen() {
       return;
     }
 
-    if (!parseTime24h(startTime) || !parseTime24h(endTime)) {
-      const message = 'Choose a valid start and end time.';
-      setFormError(showFormError(message, { title: 'Invalid times' }));
-      scrollToFirstSection(['hours']);
-      return;
-    }
+    if (!hoursTbd) {
+      if (!parseTime24h(startTime) || !parseTime24h(endTime)) {
+        const message = 'Choose a valid start and end time.';
+        setFormError(showFormError(message, { title: 'Invalid times' }));
+        scrollToFirstSection(['hours']);
+        return;
+      }
 
-    if (!isValidTimeRange(startTime, endTime)) {
-      const message = 'End time must be after start time.';
-      setFormError(showFormError(message, { title: 'Invalid times' }));
-      scrollToFirstSection(['hours']);
-      return;
+      if (!isValidTimeRange(startTime, endTime)) {
+        const message = 'End time must be after start time.';
+        setFormError(showFormError(message, { title: 'Invalid times' }));
+        scrollToFirstSection(['hours']);
+        return;
+      }
     }
 
     submitInFlightRef.current = true;
@@ -282,8 +288,9 @@ export default function PostShiftScreen() {
       const payload = {
         role_type: roleType,
         shift_date: shiftDate.trim(),
-        start_time: startTime.trim(),
-        end_time: endTime.trim(),
+        hours_tbd: hoursTbd,
+        start_time: hoursTbd ? null : startTime.trim(),
+        end_time: hoursTbd ? null : endTime.trim(),
         compensation: compensation.trim() || undefined,
         description: description.trim() || undefined,
         ...(needsLocationPicker || locationId ? { location_id: locationId } : {}),
@@ -453,20 +460,32 @@ export default function PostShiftScreen() {
         </View>
 
         <View ref={setSectionRef('hours')} style={styles.section} collapsable={false}>
-          <FormSectionHeader icon="time-outline" label="Shift hours" required accent="secondary" />
-          <TimeRangeInput
-            schedule={{ startTime, endTime }}
-            onChange={({ startTime: nextStart, endTime: nextEnd }) => {
-              setStartTime(nextStart);
-              setEndTime(nextEnd);
+          <FormSectionHeader icon="time-outline" label="Shift hours" required={!hoursTbd} accent="secondary" />
+          <SettingsToggleRow
+            title="Hours to be discussed"
+            hint="Hide start and end times. Candidates see that hours are open for discussion."
+            value={hoursTbd}
+            accentColor={brandColor}
+            onValueChange={(next) => {
+              setHoursTbd(next);
               setFormError(null);
             }}
-            showPreview
-            required
-            accent={FILL_IN_ACCENT}
-            embedded
-            onPickerOpenChange={setPickerOpen}
           />
+          {hoursTbd ? null : (
+            <TimeRangeInput
+              schedule={{ startTime, endTime }}
+              onChange={({ startTime: nextStart, endTime: nextEnd }) => {
+                setStartTime(nextStart);
+                setEndTime(nextEnd);
+                setFormError(null);
+              }}
+              showPreview
+              required
+              accent={FILL_IN_ACCENT}
+              embedded
+              onPickerOpenChange={setPickerOpen}
+            />
+          )}
         </View>
 
         <View style={styles.section}>

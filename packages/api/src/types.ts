@@ -96,6 +96,8 @@ export type ShiftPostRow = {
   shift_date: string | null;
   start_time: string | null;
   end_time: string | null;
+  /** Clinic fill-in where hours are to be discussed (times are null). */
+  hours_tbd?: boolean;
   compensation: string | null;
   urgency: string;
   description: string | null;
