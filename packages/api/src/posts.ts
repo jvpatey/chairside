@@ -846,6 +846,22 @@ function attachSourcedClinic<T extends SourcedListingFields & { id: string }>(
   return { ...post, clinic };
 }
 
+/**
+ * Discover rows: sourced listings carry their own display clinic, while clinic-posted
+ * rows resolve through the province clinic summaries.
+ */
+function attachDiscoverClinic<
+  T extends SourcedListingFields & { id: string; clinic_id: string | null },
+>(posts: T[], clinicMap: Map<string, ClinicSummary>): Array<T & { clinic: ClinicSummary }> {
+  return posts
+    .map((post) => {
+      if (isSourcedListing(post)) return attachSourcedClinic(post);
+      const clinic = post.clinic_id ? clinicMap.get(post.clinic_id) : undefined;
+      return clinic ? { ...post, clinic } : null;
+    })
+    .filter((post): post is T & { clinic: ClinicSummary } => post != null);
+}
+
 /** Priority listings are removed: no post is featured, whatever the clinic's plan. */
 function attachPriorityListing<T extends { clinic_id: string | null }>(
   post: T,
@@ -1170,7 +1186,7 @@ export async function listClinicDiscoverJobPosts(
   });
 
   if (error) throwWithMessage(error, 'Could not load discover.');
-  const posts = attachClinic((data ?? []) as JobPost[], clinicMap).filter(
+  const posts = attachDiscoverClinic((data ?? []) as JobPost[], clinicMap).filter(
     (job) => !isViewerOwnClinicPost(job, viewerClinicId),
   );
   const locationMap = await fetchPostLocationMap(posts.map((post) => post.location_id));
@@ -1194,7 +1210,7 @@ export async function listClinicDiscoverShiftPosts(
   });
 
   if (error) throwWithMessage(error, 'Could not load discover.');
-  const posts = attachClinic((data ?? []) as ShiftPost[], clinicMap).filter(
+  const posts = attachDiscoverClinic((data ?? []) as ShiftPost[], clinicMap).filter(
     (shift) => !isViewerOwnClinicPost(shift, viewerClinicId),
   );
   const locationMap = await fetchPostLocationMap(posts.map((post) => post.location_id));

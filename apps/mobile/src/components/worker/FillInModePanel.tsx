@@ -247,7 +247,9 @@ export function FillInModePanel({
   const textState = getFillInTextAlertsState({
     smsOptIn,
     savedPhone,
-    isFinishing: isFinishingTexts,
+    // On the Text alerts page, fill-ins on with no number means the number is the next step.
+    isFinishing:
+      isFinishingTexts || (layout === 'textAlerts' && shortNoticeAvailable && !hasPhone),
     isChangingNumber,
   });
   const phoneEntryOpen = textState === 'finishing' || textState === 'changing_number';

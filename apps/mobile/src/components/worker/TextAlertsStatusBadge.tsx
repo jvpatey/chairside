@@ -19,7 +19,8 @@ type TextAlertsStatusBadgeProps = {
   interactive?: boolean;
 };
 
-function tonePalette(tone: FillInSmsBadgeTone, colors: Colors, isDark: boolean) {
+/** Shared status colors: green on, amber needs phone, quiet grey off. */
+export function tonePalette(tone: FillInSmsBadgeTone, colors: Colors, isDark: boolean) {
   if (tone === 'on') {
     return {
       color: colors.success,
