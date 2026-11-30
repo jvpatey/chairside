@@ -2,7 +2,6 @@ import {
   getShiftPostApplicationCount,
   getShiftPostListingViewCountsMap,
   getShiftPostPendingApplicationCountsMap,
-  getUnreadConversationMap,
   listFillInCoverRequests,
   listShiftPosts,
   listUpcomingConfirmedFillIns,
@@ -16,7 +15,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   LayoutAnimation,
   Platform,
+  Pressable,
   StyleSheet,
+  Text,
   UIManager,
   View,
   type ViewStyle,
@@ -87,7 +88,8 @@ import { getPostShiftRoute } from '@/lib/routing';
 import { useFillInPostingState } from '@/hooks/useFillInPostingState';
 import { fillInNeedsPurchase, resolveFillInGate } from '@/lib/fillInPostingState';
 import { webOnlyStyle } from '@/lib/webPressableStyles';
-import { useThemedStyles, useTheme } from '@/theme';
+import { confirmClearAllConfirmedFillIns } from '@/lib/clearConfirmedFillIns';
+import { fontSemibold, useThemedStyles, useTheme } from '@/theme';
 
 function sectionTitleWithCount(title: string, count: number) {
   return count > 0 ? `${title} (${count})` : title;
@@ -163,7 +165,6 @@ export default function ClinicFillInsScreen() {
   const [shiftSort, setShiftSort] = useState<ClinicFillInSort>(DEFAULT_CLINIC_FILL_IN_SORT);
   const [coverSearchQuery, setCoverSearchQuery] = useState('');
   const [shiftSearchQuery, setShiftSearchQuery] = useState('');
-  const [unreadMap, setUnreadMap] = useState<Record<string, boolean>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [postedNotice, setPostedNotice] = useState(
@@ -178,6 +179,18 @@ export default function ClinicFillInsScreen() {
     // Phone stacks Fill-ins and Coverage with no gap; wide row already uses lg.
     columnsGap: { gap: spacing.lg },
     list: { gap: spacing.md },
+    clearAll: {
+      alignSelf: 'flex-end' as const,
+      paddingVertical: 4,
+      paddingHorizontal: 4,
+    },
+    clearAllLabel: {
+      fontSize: 14,
+      lineHeight: 18,
+      fontFamily: fontSemibold,
+      fontWeight: '600' as const,
+      color: colors.secondary,
+    },
     section: { gap: spacing.sm },
     sectionBody: { gap: spacing.lg },
     desktopFillInsColumn: {
@@ -414,12 +427,11 @@ export default function ClinicFillInsScreen() {
 
     try {
       const locationOpts = { locationIds: scopedLocationIds } as const;
-      const [requests, shiftPosts, counts, confirmed, unread] = await Promise.all([
+      const [requests, shiftPosts, counts, confirmed] = await Promise.all([
         listFillInCoverRequests(clinicId, locationOpts),
         listShiftPosts(clinicId, locationOpts),
         getShiftPostPendingApplicationCountsMap(clinicId, locationOpts),
         listUpcomingConfirmedFillIns(clinicId, locationOpts),
-        getUnreadConversationMap(clinicId, 'clinic'),
       ]);
 
       const applicationCountEntries = await Promise.all(
@@ -436,7 +448,6 @@ export default function ClinicFillInsScreen() {
       setApplicationCounts(Object.fromEntries(applicationCountEntries));
       setViewCounts(views);
       setConfirmedRows(confirmed);
-      setUnreadMap(unread);
       await refreshPending();
       await refreshBilling();
       await refreshFillInState();
@@ -820,7 +831,6 @@ export default function ClinicFillInsScreen() {
                                   application={request}
                                   clinicId={clinicId ?? ''}
                                   returnTo="fill-ins-tab"
-                                  hasUnreadMessages={Boolean(unreadMap[request.id])}
                                   onUpdated={() => void load()}
                                   onConfirmed={(payload) => showCelebration(payload)}
                                 />
@@ -852,6 +862,19 @@ export default function ClinicFillInsScreen() {
                           placeholder="Search worker name"
                           accessibilityLabel="Search confirmed fill-ins"
                         />
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Clear all confirmed fill-ins"
+                          onPress={() =>
+                            confirmClearAllConfirmedFillIns({
+                              clinicId: clinicId ?? '',
+                              applicationIds: confirmedRows.map((row) => row.applicationId),
+                              onCleared: () => void load(),
+                            })
+                          }
+                          style={({ pressed }) => [styles.clearAll, pressed && { opacity: 0.7 }]}>
+                          <Text style={styles.clearAllLabel}>Clear all</Text>
+                        </Pressable>
                         {filteredConfirmedRows.length === 0 ? (
                           <View
                             style={[
@@ -882,13 +905,13 @@ export default function ClinicFillInsScreen() {
                                 key={row.applicationId}
                                 clinicId={clinicId ?? ''}
                                 workerName={row.workerName}
-                                workerPhotoStoragePath={row.workerPhotoStoragePath}
+                                roleType={row.roleType}
+                                hoursTbd={row.hoursTbd}
                                 shiftDate={row.shiftDate}
                                 startTime={row.startTime}
                                 endTime={row.endTime}
                                 applicationId={row.applicationId}
                                 shiftPostId={row.shiftPostId}
-                                returnTo="fill-ins-tab"
                                 expanded={expandedConfirmedId === row.applicationId}
                                 onExpandChange={(next) =>
                                   setExpandedConfirmedId(next ? row.applicationId : null)

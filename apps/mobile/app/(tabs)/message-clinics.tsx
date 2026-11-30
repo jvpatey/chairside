@@ -1,3 +1,8 @@
-import { WorkerMessageClinicsScreen } from '@/components/messaging/WorkerMessageClinicsScreen';
+import { Redirect } from 'expo-router';
 
-export default WorkerMessageClinicsScreen;
+import { WORKER_HOME } from '@/lib/routing';
+
+/** In-app messaging has been removed; keep old links from landing on a dead screen. */
+export default function WorkerMessagingRemovedRedirect() {
+  return <Redirect href={WORKER_HOME} />;
+}

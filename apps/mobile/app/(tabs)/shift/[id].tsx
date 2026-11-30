@@ -1,8 +1,12 @@
 import {
+  cancelConfirmedFillIn,
   createApplication,
+  deleteApplication,
+  getConfirmedFillInClinicContact,
   getErrorMessage,
   getLiveShiftPost,
   getMissingWorkerProfileFields,
+  getWorkerAppliedShiftPost,
   getWorkerShiftApplication,
   isShiftPostSaved,
   isSourcedListing,
@@ -10,11 +14,14 @@ import {
   saveShiftPost,
   unsaveShiftPost,
   ACTIVE_SHIFT_COVER_STATUSES,
+  type ConfirmedFillInClinicContact,
   type LiveShiftPost,
   type WorkerApplication,
+  type WorkerAppliedShiftClinic,
 } from '@chairside/api';
 import { getRoleTypeLabel } from '@chairside/config';
 import { isMatchableSoftware } from '@chairside/core';
+import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, View } from 'react-native';
@@ -24,27 +31,29 @@ import { FormScreen } from '@/components/ui/FormScreen';
 import { PageLoadingDetail } from '@/components/ui/PageLoadingState';
 import { SavePostButton } from '@/components/worker/SavePostButton';
 import { ShiftUrgencyBadge } from '@/components/worker/ShiftUrgencyBadge';
+import { ConfirmedFillInContactCard } from '@/components/worker/ConfirmedFillInContactCard';
+import { FillInRequestStatusCard } from '@/components/worker/FillInRequestStatusCard';
 import { SourcedListingContactActions } from '@/components/worker/SourcedListingContactActions';
 import {
   WorkerCompanionListingBody,
   type CompanionFact,
 } from '@/components/worker/WorkerCompanionListingBody';
 import { useAuth } from '@/contexts/AuthContext';
+import { useToast } from '@/contexts/ToastContext';
 import { useWorkerProfile } from '@/contexts/WorkerProfileContext';
 import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
 import { AnalyticsEvents } from '@/lib/analytics/events';
 import { captureAnalyticsEvent } from '@/lib/analytics/posthog';
 import { showConfirmActionSheet } from '@/lib/confirmActionSheet';
 import {
-  getWorkerApplicationRoute,
   getWorkerClinicProfileRoute,
   getWorkerClinicProfileBackLabel,
   navigateAfterWorkerShift,
   parseWorkerPostingReturnParams,
   WORKER_PENDING_FILLINS,
   WORKER_FINISH_PROFILE,
-  type WorkerApplicationReturnTarget,
 } from '@/lib/routing';
+import { isPastShiftDate } from '@/lib/fillInFilters';
 import { formatShiftPostDateLabel } from '@/lib/shiftPostDisplay';
 import { formatTimeRangePreview } from '@/lib/time';
 import {
@@ -58,7 +67,8 @@ type ShiftApplicationView =
   | { kind: 'none' }
   | { kind: 'pending' }
   | { kind: 'confirmed' }
-  | { kind: 'cancelled'; application: WorkerApplication };
+  | { kind: 'cancelled'; application: WorkerApplication }
+  | { kind: 'closed' };
 
 function resolveShiftApplicationView(application: WorkerApplication | null): ShiftApplicationView {
   if (!application) return { kind: 'none' };
@@ -75,20 +85,32 @@ function resolveShiftApplicationView(application: WorkerApplication | null): Shi
     return { kind: 'pending' };
   }
 
-  return { kind: 'none' };
+  return { kind: 'closed' };
+}
+
+/** Street address for a confirmed worker (only loaded for shifts they applied to). */
+function resolveConfirmedShiftAddress(shift: LiveShiftPost): string | null {
+  const clinic = shift.clinic as Partial<WorkerAppliedShiftClinic>;
+  if (!clinic.address_line1) return null;
+  return [clinic.address_line1, clinic.city, clinic.province, clinic.postal_code]
+    .filter(Boolean)
+    .join(', ');
 }
 
 function buildShiftFacts(shift: LiveShiftPost): CompanionFact[] {
   // Role / hours / place live in the hero — only software extras here.
+  const facts: CompanionFact[] = [];
   const software = (shift.clinic.software_used ?? [])
     .filter((item) => isMatchableSoftware(item))
     .join(' · ');
-  return software ? [{ label: 'Software', value: software }] : [];
+  if (software) facts.push({ label: 'Software', value: software });
+  return facts;
 }
 
 export default function WorkerShiftDetailScreen() {
   const { user } = useAuth();
   const { workerProfile, isProfileComplete } = useWorkerProfile();
+  const { showToast } = useToast();
   const { id, returnTo, applicationId, applicationReturnTo: postingApplicationReturnTo } =
     useLocalSearchParams<{
       id?: string;
@@ -121,6 +143,8 @@ export default function WorkerShiftDetailScreen() {
   const [isSaved, setIsSaved] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isRequesting, setIsRequesting] = useState(false);
+  const [isWithdrawing, setIsWithdrawing] = useState(false);
+  const [clinicContact, setClinicContact] = useState<ConfirmedFillInClinicContact | null>(null);
 
   const styles = useThemedStyles(({ spacing }) => ({
     content: { gap: spacing.lg },
@@ -136,26 +160,38 @@ export default function WorkerShiftDetailScreen() {
 
     setIsLoading(true);
     try {
-      const nextShift = await getLiveShiftPost(shiftId);
+      const [liveShift, application, saved] = user?.id
+        ? await Promise.all([
+            getLiveShiftPost(shiftId),
+            getWorkerShiftApplication(user.id, shiftId),
+            isShiftPostSaved(user.id, shiftId),
+          ])
+        : [await getLiveShiftPost(shiftId), null, false];
+
+      let nextShift: LiveShiftPost | null = liveShift;
+      if (!nextShift && application) {
+        // Confirmed or closed requests keep this page after the shift leaves the open list.
+        const appliedShift = await getWorkerAppliedShiftPost(shiftId);
+        nextShift = appliedShift ? { ...appliedShift, has_priority_listing: false } : null;
+      }
       if (!nextShift) {
         Alert.alert('Shift not found', 'This fill-in may no longer be available.');
         goBack();
         return;
       }
+      const contact =
+        application?.status === 'hired'
+          ? await getConfirmedFillInClinicContact(application.id).catch(() => null)
+          : null;
       setShift(nextShift);
+      setShiftApplication(application);
+      setClinicContact(contact);
+      setIsSaved(saved);
 
-      if (user?.id) {
+      if (user?.id && liveShift) {
         void recordShiftPostListingView(shiftId).catch(() => {
           // Reach tracking is best-effort — never block the detail screen.
         });
-        const [application, saved] = await Promise.all([
-          getWorkerShiftApplication(user.id, shiftId),
-          isShiftPostSaved(user.id, shiftId),
-        ]);
-        setShiftApplication(application);
-        setIsSaved(saved);
-      } else {
-        setShiftApplication(null);
       }
     } catch (error) {
       Alert.alert(
@@ -229,6 +265,60 @@ export default function WorkerShiftDetailScreen() {
     });
   }, [isProfileComplete, shift, user?.id, workerProfile]);
 
+  const handleWithdrawRequest = useCallback(() => {
+    if (!shiftApplication) return;
+
+    showConfirmActionSheet({
+      title: 'Withdraw cover request?',
+      message:
+        'This removes your request from the clinic. You can request to cover again if the shift is still open.',
+      confirmLabel: 'Withdraw request',
+      destructive: true,
+      onConfirm: () => {
+        void (async () => {
+          setIsWithdrawing(true);
+          try {
+            await deleteApplication(shiftApplication.worker_id, shiftApplication.id);
+            void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            showToast('Your cover request has been removed.', 'success');
+            setShiftApplication(null);
+          } catch (error) {
+            Alert.alert('Could not withdraw request', getErrorMessage(error, 'Please try again.'));
+          } finally {
+            setIsWithdrawing(false);
+          }
+        })();
+      },
+    });
+  }, [shiftApplication, showToast]);
+
+  const handleCancelConfirmed = useCallback(() => {
+    if (!shiftApplication) return;
+
+    showConfirmActionSheet({
+      title: 'Cancel confirmed shift?',
+      message:
+        'This cancels your confirmed fill-in. The clinic will be notified and the shift may reopen for other candidates.',
+      confirmLabel: 'Cancel shift',
+      destructive: true,
+      onConfirm: () => {
+        void (async () => {
+          setIsWithdrawing(true);
+          try {
+            await cancelConfirmedFillIn(shiftApplication.id);
+            void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            showToast('Your confirmed fill-in has been cancelled.', 'success');
+            await loadShift();
+          } catch (error) {
+            Alert.alert('Could not cancel shift', getErrorMessage(error, 'Please try again.'));
+          } finally {
+            setIsWithdrawing(false);
+          }
+        })();
+      },
+    });
+  }, [loadShift, shiftApplication, showToast]);
+
   if (isLoading || !shift) {
     return (
       <FormScreen
@@ -242,10 +332,7 @@ export default function WorkerShiftDetailScreen() {
   }
 
   const applicationView = resolveShiftApplicationView(shiftApplication);
-  const applicationReturnTo: WorkerApplicationReturnTarget =
-    returnContext?.returnTo === 'application-detail'
-      ? (returnContext.applicationReturnTo ?? 'applications-tab')
-      : ((resolvedReturnTo as WorkerApplicationReturnTarget | undefined) ?? 'fill-ins-tab');
+  const isShiftOpen = shift.status === 'live' && !isPastShiftDate(shift.shift_date);
 
   const sourced = isSourcedListing(shift);
   const { displayName, placeLabel } = resolveWorkerPostLocationParts(shift);
@@ -266,15 +353,20 @@ export default function WorkerShiftDetailScreen() {
       onPress={handleRequestCover}
     />
   ) : applicationView.kind === 'pending' ? (
-    <OnboardingButton label="Requested — waiting on clinic" disabled />
-  ) : applicationView.kind === 'confirmed' && shiftApplication ? (
     <OnboardingButton
-      label="View confirmed fill-in"
-      onPress={() =>
-        router.push(getWorkerApplicationRoute(shiftApplication.id, applicationReturnTo))
-      }
+      label={isWithdrawing ? 'Withdrawing…' : 'Withdraw request'}
+      variant="secondary"
+      disabled={isWithdrawing}
+      onPress={handleWithdrawRequest}
     />
-  ) : applicationView.kind === 'cancelled' && shiftApplication ? (
+  ) : applicationView.kind === 'confirmed' && !isPastShiftDate(shift.shift_date) ? (
+    <OnboardingButton
+      label={isWithdrawing ? 'Cancelling…' : 'Cancel shift'}
+      variant="destructive"
+      disabled={isWithdrawing}
+      onPress={handleCancelConfirmed}
+    />
+  ) : applicationView.kind === 'cancelled' && isShiftOpen ? (
     <OnboardingButton
       label={isRequesting ? 'Requesting…' : 'Request to cover again'}
       disabled={isRequesting}
@@ -293,6 +385,17 @@ export default function WorkerShiftDetailScreen() {
       accent="primary"
       footer={footerAction}>
       <View style={styles.content}>
+        {applicationView.kind === 'confirmed' ? (
+          <ConfirmedFillInContactCard
+            clinicName={clinicContact?.clinicName || displayName}
+            dateLabel={formatShiftPostDateLabel(shift.shift_date)}
+            isPast={isPastShiftDate(shift.shift_date)}
+            address={resolveConfirmedShiftAddress(shift)}
+            contact={clinicContact}
+          />
+        ) : applicationView.kind !== 'none' && shiftApplication ? (
+          <FillInRequestStatusCard application={shiftApplication} />
+        ) : null}
         <WorkerCompanionListingBody
           title={formatShiftPostDateLabel(shift.shift_date)}
           subtitle={subtitle}

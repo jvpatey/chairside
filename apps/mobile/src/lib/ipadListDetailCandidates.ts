@@ -16,31 +16,13 @@ export type ListDetailCandidate = {
 
 export const IPAD_LIST_DETAIL_CANDIDATES: readonly ListDetailCandidate[] = [
   {
-    id: 'worker-messages',
-    role: 'worker',
-    label: 'Messages',
-    listRoute: '/(tabs)/messages',
-    detailRoute: '/(tabs)/conversation/[id]',
-    priority: 'high',
-    rationale: 'Conversation inbox benefits most from persistent thread context while browsing.',
-  },
-  {
-    id: 'clinic-messages',
-    role: 'clinic',
-    label: 'Messages',
-    listRoute: '/(clinic-tabs)/messages',
-    detailRoute: '/(clinic-tabs)/conversation/[id]',
-    priority: 'high',
-    rationale: 'Clinic messaging is high-frequency and reads well in a split layout.',
-  },
-  {
     id: 'worker-applications',
     role: 'worker',
     label: 'Applications',
     listRoute: '/(tabs)/applications',
     detailRoute: '/(tabs)/application/[id]',
     priority: 'high',
-    rationale: 'Application status review pairs naturally with detail and message threads.',
+    rationale: 'Application status review pairs naturally with the detail pane.',
   },
   {
     id: 'clinic-applications',

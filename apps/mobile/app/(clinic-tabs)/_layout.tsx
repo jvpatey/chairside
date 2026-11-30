@@ -11,7 +11,6 @@ import { useAuth } from '@/contexts/AuthContext';
 import { SidebarCollapseProvider } from '@/contexts/SidebarCollapseContext';
 import { TabAtmosphereShell } from '@/contexts/TabAtmosphereContext';
 import { FillInPendingProvider, useFillInPending } from '@/contexts/FillInPendingContext';
-import { MessageUnreadProvider } from '@/contexts/MessageUnreadContext';
 import {
   ApplicationTabBadgeProvider,
   useApplicationTabBadge,
@@ -95,17 +94,15 @@ export default function ClinicTabLayout() {
 
   return (
     <SidebarCollapseProvider>
-      <MessageUnreadProvider role="clinic">
-        <FillInPendingProvider>
-          <ApplicationTabBadgeProvider role="clinic">
-            <TabAtmosphereShell role="clinic">
-              <ClinicSetupGate>
-                <ClinicTabNavigator key={userId} />
-              </ClinicSetupGate>
-            </TabAtmosphereShell>
-          </ApplicationTabBadgeProvider>
-        </FillInPendingProvider>
-      </MessageUnreadProvider>
+      <FillInPendingProvider>
+        <ApplicationTabBadgeProvider role="clinic">
+          <TabAtmosphereShell role="clinic">
+            <ClinicSetupGate>
+              <ClinicTabNavigator key={userId} />
+            </ClinicSetupGate>
+          </TabAtmosphereShell>
+        </ApplicationTabBadgeProvider>
+      </FillInPendingProvider>
     </SidebarCollapseProvider>
   );
 }

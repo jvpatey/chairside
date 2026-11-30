@@ -1,4 +1,4 @@
-import { getUnreadConversationMap, listWorkerJobApplications } from '@chairside/api';
+import { listWorkerJobApplications } from '@chairside/api';
 import { canWorkerHideApplication, isWorkerJobApplicationPipelineActive } from '@chairside/config';
 import { router, useLocalSearchParams, usePathname } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -40,13 +40,11 @@ type ApplicationRow = Awaited<ReturnType<typeof listWorkerJobApplications>>[numb
 
 function ApplicationList({
   applications,
-  unreadMap,
   compact = false,
   selectedApplicationId,
   onApplicationSelect,
 }: {
   applications: ApplicationRow[];
-  unreadMap: Record<string, boolean>;
   compact?: boolean;
   selectedApplicationId?: string | null;
   onApplicationSelect?: (applicationId: string) => void;
@@ -62,7 +60,6 @@ function ApplicationList({
           <WorkerApplicationListCard
             key={application.id}
             application={application}
-            hasUnreadMessages={Boolean(unreadMap[application.id])}
             returnTo="applications-tab"
             compact={compact}
             selected={selectedApplicationId === application.id}
@@ -89,7 +86,6 @@ export function WorkerApplicationsInboxPanel({
   const params = useLocalSearchParams<{ mode?: string; date?: string }>();
   const [selectedMode, setSelectedMode] = useState<ApplicationsTabMode>('active');
   const [applications, setApplications] = useState<ApplicationRow[]>([]);
-  const [unreadMap, setUnreadMap] = useState<Record<string, boolean>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
   const {
@@ -175,12 +171,8 @@ export function WorkerApplicationsInboxPanel({
 
     setIsLoading(true);
     try {
-      const [rows, unread] = await Promise.all([
-        listWorkerJobApplications(user.id, 'active'),
-        getUnreadConversationMap(user.id, 'worker'),
-      ]);
+      const rows = await listWorkerJobApplications(user.id, 'active');
       setApplications(rows);
-      setUnreadMap(unread);
       setFormError(null);
 
       // Past / filled-role apps should not keep the Applications tab badge sticky.
@@ -249,7 +241,6 @@ export function WorkerApplicationsInboxPanel({
 
   const hasAnyApplications = applications.length > 0;
   const listProps = {
-    unreadMap,
     compact,
     selectedApplicationId,
     onApplicationSelect,

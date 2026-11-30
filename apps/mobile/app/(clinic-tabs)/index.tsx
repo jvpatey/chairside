@@ -1,24 +1,22 @@
 import {
   getClinicDashboardCounts,
-  getJobPostApplicationCountsMap,
-  getJobPostListingViewCountsMap,
   getShiftPostApplicationCount,
   getShiftPostListingViewCountsMap,
   getMissingClinicProfileFields,
   getShiftPostPendingApplicationCountsMap,
   isClinicGroupsEnabled,
   listClinicApplications,
-  listJobPosts,
+  listUpcomingConfirmedFillIns,
   listShiftPosts,
   type ClinicApplication,
   type ClinicDashboardCounts,
-  type JobPost,
+  type ConfirmedFillInSummary,
   type ShiftPost,
 } from '@chairside/api';
 import type { Href } from 'expo-router';
 import { router } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { DashboardWelcomeCelebration } from '@/components/celebration/DashboardWelcomeCelebration';
 import { AddClinicNudge } from '@/components/clinic/AddClinicNudge';
@@ -29,6 +27,7 @@ import { DashboardHero } from '@/components/dashboard/DashboardHero';
 import { DashboardLoadingShell } from '@/components/dashboard/DashboardLoadingShell';
 import { DashboardNeedsAttention } from '@/components/dashboard/DashboardNeedsAttention';
 import { CoverageFeedSection } from '@/components/dashboard/CoverageFeedSection';
+import { FileTabWell } from '@/components/dashboard/FileTabWell';
 import { DashboardEmptyState } from '@/components/dashboard/DashboardEmptyState';
 import { DashboardQuickActionsRow } from '@/components/dashboard/DashboardQuickActionsRow';
 import { DashboardScreen } from '@/components/dashboard/DashboardScreen';
@@ -38,13 +37,12 @@ import { FillInBalanceCard } from '@/components/clinic/FillInBalanceCard';
 import { FillInPostingCard } from '@/components/clinic/FillInPostingCard';
 import { useFillInPostingState } from '@/hooks/useFillInPostingState';
 import { fillInNeedsPurchase, resolveFillInGate } from '@/lib/fillInPostingState';
-import { RolePostingCard } from '@/components/clinic/RolePostingCard';
+import { ConfirmedFillInCard } from '@/components/clinic/ConfirmedFillInCard';
 import { CoverageCardGrid } from '@/components/dashboard/CoverageCardGrid';
 import { useApplicationTabBadge } from '@/contexts/ApplicationTabBadgeContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useClinicProfile } from '@/contexts/ClinicProfileContext';
 import { useFillInPending } from '@/contexts/FillInPendingContext';
-import { useMessageUnread } from '@/contexts/MessageUnreadContext';
 import { useDashboardWelcomeCelebration } from '@/hooks/useDashboardWelcomeCelebration';
 import { useClinicActingContext } from '@/hooks/useClinicActingContext';
 import { useClinicUpgradePrompt } from '@/hooks/useClinicUpgradePrompt';
@@ -52,17 +50,14 @@ import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
 import { useClinicLogo } from '@/hooks/useClinicLogo';
 import { useClinicMemberPhoto } from '@/hooks/useClinicMemberPhoto';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
-import {
-  buildClinicAttentionItems,
-  summarizeJobApplicantPreviews,
-} from '@/lib/dashboardAttention';
+import { confirmClearAllConfirmedFillIns } from '@/lib/clearConfirmedFillIns';
+import { buildClinicAttentionItems } from '@/lib/dashboardAttention';
 import { getClinicDashboardHeroNaming } from '@/lib/clinicDashboardHeroNaming';
 import { guardClinicPosting } from '@/lib/clinicPostingGuard';
 import { FILL_IN_ICON } from '@/lib/fillInIcons';
 import { isTodayOrUpcomingShiftDate } from '@/lib/fillInFilters';
-import { isMainListJob } from '@/lib/postingFilters';
 import { getClinicProfileNudge } from '@/lib/profileCompletionNudge';
-import { useThemedStyles } from '@/theme';
+import { fontSemibold, useThemedStyles } from '@/theme';
 import {
   isClinicBillingFeatureUnlocked,
   isRolePostingLimitReached,
@@ -70,12 +65,9 @@ import {
 import {
   CLINIC_APPLICATIONS,
   CLINIC_FILL_INS,
-  CLINIC_POSTINGS,
   CLINIC_POST_JOB,
   CLINIC_PROFILE,
   getClinicApplicationRoute,
-  getClinicRoleApplicationsRoute,
-  getJobDetailRoute,
   getPostShiftRoute,
 } from '@/lib/routing';
 
@@ -85,7 +77,6 @@ export default function ClinicDashboardScreen() {
     role: 'clinic',
     userId: user?.id,
   });
-  const { refreshUnread } = useMessageUnread();
   const { pendingCount: fillInUpdateCount } = useFillInPending();
   const { pendingCount: applicationUpdateCount } = useApplicationTabBadge();
   const {
@@ -127,17 +118,37 @@ export default function ClinicDashboardScreen() {
     fillInsWeekDelta: 0,
     applicationsWeekDelta: 0,
   });
-  const [jobs, setJobs] = useState<JobPost[]>([]);
+  const [confirmedFillIns, setConfirmedFillIns] = useState<ConfirmedFillInSummary[]>([]);
   const [expandedHomeShiftId, setExpandedHomeShiftId] = useState<string | null>(null);
-  const feedStyles = useThemedStyles(({ spacing }) => ({
+  const [expandedConfirmedId, setExpandedConfirmedId] = useState<string | null>(null);
+  // Null until the clinic picks a segment; then we default to whichever list needs attention.
+  const [homeFillInsMode, setHomeFillInsMode] = useState<'open' | 'confirmed' | null>(null);
+  const feedStyles = useThemedStyles(({ colors, spacing }) => ({
     feedStack: {
       gap: spacing.xl,
       width: '100%',
     },
+    fillInPanel: {
+      gap: spacing.md,
+    },
+    clearAll: {
+      alignSelf: 'flex-end' as const,
+      paddingVertical: 4,
+      paddingHorizontal: 4,
+    },
+    clearAllLabel: {
+      fontSize: 14,
+      lineHeight: 18,
+      fontFamily: fontSemibold,
+      fontWeight: '600' as const,
+      color: colors.secondary,
+    },
+    // Keeps the credits banner from touching the Post buttons above it.
+    quickActionsStack: {
+      gap: spacing.md,
+    },
   }));
   const [shifts, setShifts] = useState<ShiftPost[]>([]);
-  const [applicantCounts, setApplicantCounts] = useState<Record<string, number>>({});
-  const [jobViewCounts, setJobViewCounts] = useState<Record<string, number>>({});
   const [shiftPendingCounts, setShiftPendingCounts] = useState<Record<string, number>>({});
   const [shiftApplicationCounts, setShiftApplicationCounts] = useState<Record<string, number>>({});
   const [shiftViewCounts, setShiftViewCounts] = useState<Record<string, number>>({});
@@ -157,10 +168,8 @@ export default function ClinicDashboardScreen() {
         fillInsWeekDelta: 0,
         applicationsWeekDelta: 0,
       });
-      setJobs([]);
+      setConfirmedFillIns([]);
       setShifts([]);
-      setApplicantCounts({});
-      setJobViewCounts({});
       setShiftPendingCounts({});
       setShiftApplicationCounts({});
       setShiftViewCounts({});
@@ -178,20 +187,18 @@ export default function ClinicDashboardScreen() {
     try {
       const [
         nextCounts,
-        jobPosts,
         shiftPosts,
-        counts,
         pendingShiftCounts,
         clinicApplications,
+        confirmed,
       ] = await Promise.all([
         getClinicDashboardCounts(clinicId, { locationIds: scopedLocationIds }),
-        listJobPosts(clinicId, { locationIds: scopedLocationIds }),
         listShiftPosts(clinicId, { locationIds: scopedLocationIds }),
-        getJobPostApplicationCountsMap(clinicId, { locationIds: scopedLocationIds }),
         getShiftPostPendingApplicationCountsMap(clinicId, {
           locationIds: scopedLocationIds,
         }),
         listClinicApplications(clinicId, 'active', { locationIds: scopedLocationIds }),
+        listUpcomingConfirmedFillIns(clinicId, { locationIds: scopedLocationIds }),
       ]);
 
       const shiftApplicationCountEntries = await Promise.all(
@@ -200,23 +207,19 @@ export default function ClinicDashboardScreen() {
           return [shift.id, count] as const;
         }),
       );
-      const [jobViews, shiftViews] = await Promise.all([
-        getJobPostListingViewCountsMap(jobPosts.map((job) => job.id)),
-        getShiftPostListingViewCountsMap(shiftPosts.map((shift) => shift.id)),
-      ]);
+      const shiftViews = await getShiftPostListingViewCountsMap(
+        shiftPosts.map((shift) => shift.id),
+      );
 
       setCounts(nextCounts);
-      setJobs(jobPosts);
+      setConfirmedFillIns(confirmed);
       setShifts(shiftPosts);
-      setApplicantCounts(counts);
-      setJobViewCounts(jobViews);
       setShiftPendingCounts(pendingShiftCounts);
       setShiftApplicationCounts(Object.fromEntries(shiftApplicationCountEntries));
       setShiftViewCounts(shiftViews);
       setApplications(clinicApplications);
 
 
-      await refreshUnread();
       await refreshBilling();
       hasLoadedOnce.current = true;
     } catch {
@@ -231,9 +234,8 @@ export default function ClinicDashboardScreen() {
           fillInsWeekDelta: 0,
           applicationsWeekDelta: 0,
         });
-        setJobs([]);
+        setConfirmedFillIns([]);
         setShifts([]);
-        setApplicantCounts({});
         setShiftPendingCounts({});
         setShiftApplicationCounts({});
       }
@@ -246,7 +248,6 @@ export default function ClinicDashboardScreen() {
     isGroup,
     isOwner,
     refreshBilling,
-    refreshUnread,
     scopedLocationIds,
   ]);
 
@@ -266,29 +267,6 @@ export default function ClinicDashboardScreen() {
       void refreshBilling();
     },
     [refreshBilling],
-  );
-
-  const handleJobUpdated = useCallback(
-    (updated: JobPost) => {
-      setJobs((prev) => prev.map((job) => (job.id === updated.id ? updated : job)));
-      void loadDashboard();
-      void refreshBilling();
-    },
-    [loadDashboard, refreshBilling],
-  );
-
-  const handleJobDeleted = useCallback(
-    (jobId: string) => {
-      setJobs((prev) => prev.filter((job) => job.id !== jobId));
-      setApplicantCounts((prev) => {
-        const next = { ...prev };
-        delete next[jobId];
-        return next;
-      });
-      void loadDashboard();
-      void refreshBilling();
-    },
-    [loadDashboard, refreshBilling],
   );
 
   const guardPosting = (target: Href) => {
@@ -352,19 +330,6 @@ export default function ClinicDashboardScreen() {
     await refreshFillInState();
   };
 
-  const applicantPreviewByJobId = useMemo(
-    () =>
-      summarizeJobApplicantPreviews(
-        applications.map((application) => ({
-          id: application.id,
-          job_post_id: application.job_post_id,
-          worker_display_name: application.worker_display_name,
-          worker_photo_storage_path: application.worker_photo_storage_path,
-        })),
-      ),
-    [applications],
-  );
-
   const attentionItems = useMemo(
     () =>
       buildClinicAttentionItems({
@@ -402,7 +367,11 @@ export default function ClinicDashboardScreen() {
     [shifts],
   );
   const liveHomeShifts = useMemo(() => openHomeShifts.slice(0, 5), [openHomeShifts]);
-  const liveHomeRoles = useMemo(() => jobs.filter(isMainListJob).slice(0, 3), [jobs]);
+  const homeConfirmedFillIns = useMemo(() => confirmedFillIns.slice(0, 5), [confirmedFillIns]);
+  // Default to Open unless it's empty and there are confirmed fill-ins to look at.
+  const effectiveHomeFillInsMode =
+    homeFillInsMode ??
+    (openHomeShifts.length === 0 && confirmedFillIns.length > 0 ? 'confirmed' : 'open');
 
   const dashboardBody = (
     <DashboardBodyLayout
@@ -466,6 +435,7 @@ export default function ClinicDashboardScreen() {
       }
       quickActions={
         <FadeInSection delayMs={100}>
+          <View style={feedStyles.quickActionsStack}>
           <DashboardQuickActionsRow
             dense
             actions={[
@@ -496,6 +466,7 @@ export default function ClinicDashboardScreen() {
               onBuy={() => void handleBuyFillIn()}
             />
           ) : null}
+          </View>
         </FadeInSection>
       }
       workspace={
@@ -503,86 +474,110 @@ export default function ClinicDashboardScreen() {
           <View style={feedStyles.feedStack}>
             <CoverageFeedSection
               compact
-              title="Open fill-ins"
-              count={openHomeShifts.length}
+              title="Fill-ins"
               accent="secondary"
               icon={FILL_IN_ICON.outline}
               onViewAll={() => router.push(CLINIC_FILL_INS)}>
-              {liveHomeShifts.length === 0 ? (
-                <DashboardEmptyState
-                  icon={FILL_IN_ICON.outline}
-                  title="No open fill-ins"
-                  message="Post a fill-in and we’ll text matching professionals. Cover requests show up here and by text."
-                  accent="secondary"
+              <View style={feedStyles.fillInPanel}>
+                <FileTabWell
+                  variant="inline"
+                  tabsOnly
+                  selected={effectiveHomeFillInsMode}
+                  onSelect={setHomeFillInsMode}
+                  tabs={[
+                    {
+                      value: 'open',
+                      label: 'Open',
+                      count: openHomeShifts.length,
+                      accent: 'secondary',
+                      icon: FILL_IN_ICON.outline,
+                    },
+                    {
+                      value: 'confirmed',
+                      label: 'Confirmed',
+                      count: confirmedFillIns.length,
+                      accent: 'secondary',
+                      icon: 'checkmark-circle-outline',
+                    },
+                  ]}
                 />
-              ) : (
-                <CoverageCardGrid>
-                  {liveHomeShifts.map((shift) => (
-                    <FillInPostingCard
-                      key={shift.id}
-                      shift={shift}
-                      pendingRequestCount={shiftPendingCounts[shift.id] ?? 0}
-                      applicationCount={shiftApplicationCounts[shift.id] ?? 0}
-                      viewCount={shiftViewCounts[shift.id] ?? 0}
-                      clinicId={clinicId ?? undefined}
-                      returnTo="dashboard-fill-ins"
-                      accent="secondary"
-                      expanded={expandedHomeShiftId === shift.id}
-                      onExpandChange={(next) =>
-                        setExpandedHomeShiftId(next ? shift.id : null)
-                      }
-                      onShiftUpdated={handleShiftUpdated}
-                      onShiftDeleted={() => handleShiftDeleted(shift.id)}
-                    />
-                  ))}
-                </CoverageCardGrid>
-              )}
-            </CoverageFeedSection>
 
-            <CoverageFeedSection
-              quiet
-              title="Live roles"
-              count={liveHomeRoles.length}
-              accent="primary"
-              icon="briefcase-outline"
-              onViewAll={() => router.push(CLINIC_POSTINGS)}>
-              {liveHomeRoles.length === 0 ? (
-                <DashboardEmptyState
-                  icon="briefcase-outline"
-                  title="No active roles yet"
-                  message="Post a role to alert matched professionals."
-                />
-              ) : (
-                <CoverageCardGrid>
-                  {liveHomeRoles.map((job) => (
-                    <RolePostingCard
-                      key={job.id}
-                      job={job}
-                      applicants={applicantPreviewByJobId?.[job.id]}
-                      applicantCount={applicantCounts?.[job.id] ?? 0}
-                      viewCount={jobViewCounts[job.id] ?? 0}
-                      onPress={() => router.push(getJobDetailRoute(job.id))}
-                      onApplicantsPress={() =>
-                        router.push(getClinicRoleApplicationsRoute(job.id, 'postings-tab'))
-                      }
-                      onApplicantPress={(applicationId) =>
-                        router.push(
-                          getClinicApplicationRoute(applicationId, 'postings-tab', job.id),
-                        )
-                      }
-                      manage={
-                        clinicId
-                          ? {
-                              clinicId,
-                              onUpdated: handleJobUpdated,
-                              onDeleted: () => handleJobDeleted(job.id),
-                            }
-                          : undefined
-                      }
+                {effectiveHomeFillInsMode === 'open' ? (
+                  liveHomeShifts.length === 0 ? (
+                    <DashboardEmptyState
+                      icon={FILL_IN_ICON.outline}
+                      title="No open fill-ins"
+                      message="Post a fill-in and we’ll text matching professionals. Cover requests show up here and by text."
+                      accent="secondary"
                     />
-                  ))}
-                </CoverageCardGrid>
-              )}
+                  ) : (
+                    <CoverageCardGrid>
+                      {liveHomeShifts.map((shift) => (
+                        <FillInPostingCard
+                          key={shift.id}
+                          shift={shift}
+                          pendingRequestCount={shiftPendingCounts[shift.id] ?? 0}
+                          applicationCount={shiftApplicationCounts[shift.id] ?? 0}
+                          viewCount={shiftViewCounts[shift.id] ?? 0}
+                          clinicId={clinicId ?? undefined}
+                          returnTo="dashboard-fill-ins"
+                          accent="secondary"
+                          expanded={expandedHomeShiftId === shift.id}
+                          onExpandChange={(next) =>
+                            setExpandedHomeShiftId(next ? shift.id : null)
+                          }
+                          onShiftUpdated={handleShiftUpdated}
+                          onShiftDeleted={() => handleShiftDeleted(shift.id)}
+                        />
+                      ))}
+                    </CoverageCardGrid>
+                  )
+                ) : confirmedFillIns.length === 0 ? (
+                  <DashboardEmptyState
+                    icon="checkmark-circle-outline"
+                    title="No confirmed fill-ins yet"
+                    message="When you accept a cover request, the upcoming shift will show up here."
+                    accent="secondary"
+                  />
+                ) : (
+                  <>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Clear all confirmed fill-ins"
+                      onPress={() =>
+                        confirmClearAllConfirmedFillIns({
+                          clinicId: clinicId ?? '',
+                          applicationIds: confirmedFillIns.map((row) => row.applicationId),
+                          onCleared: () => void loadDashboard(),
+                        })
+                      }
+                      style={({ pressed }) => [feedStyles.clearAll, pressed && { opacity: 0.7 }]}>
+                      <Text style={feedStyles.clearAllLabel}>Clear all</Text>
+                    </Pressable>
+                    <CoverageCardGrid>
+                      {homeConfirmedFillIns.map((row) => (
+                        <ConfirmedFillInCard
+                          key={row.applicationId}
+                          clinicId={clinicId ?? ''}
+                          workerName={row.workerName}
+                          roleType={row.roleType}
+                          hoursTbd={row.hoursTbd}
+                          shiftDate={row.shiftDate}
+                          startTime={row.startTime}
+                          endTime={row.endTime}
+                          applicationId={row.applicationId}
+                          shiftPostId={row.shiftPostId}
+                          expanded={expandedConfirmedId === row.applicationId}
+                          onExpandChange={(next) =>
+                            setExpandedConfirmedId(next ? row.applicationId : null)
+                          }
+                          onUpdated={() => void loadDashboard()}
+                        />
+                      ))}
+                    </CoverageCardGrid>
+                  </>
+                )}
+              </View>
             </CoverageFeedSection>
           </View>
         </FadeInSection>

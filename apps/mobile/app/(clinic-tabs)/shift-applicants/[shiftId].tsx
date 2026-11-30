@@ -1,7 +1,6 @@
 import { formatFillInPostTitle } from '@chairside/config';
 import {
   getShiftPost,
-  getUnreadConversationMap,
   listClinicApplicationsForShift,
   type ClinicApplication,
 } from '@chairside/api';
@@ -35,7 +34,6 @@ export default function ClinicShiftApplicationsScreen() {
   const resolvedReturnTo = (typeof returnTo === 'string' ? returnTo : 'fill-ins-tab') as FillInReturnTarget;
   const [postTitle, setPostTitle] = useState('');
   const [applications, setApplications] = useState<ClinicApplication[]>([]);
-  const [unreadMap, setUnreadMap] = useState<Record<string, boolean>>({});
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const {
@@ -63,14 +61,12 @@ export default function ClinicShiftApplicationsScreen() {
 
     setIsLoading(true);
     try {
-      const [shift, rows, unread] = await Promise.all([
+      const [shift, rows] = await Promise.all([
         getShiftPost(clinicId, resolvedShiftId),
         listClinicApplicationsForShift(clinicId, resolvedShiftId),
-        getUnreadConversationMap(clinicId, 'clinic'),
       ]);
       setPostTitle(shift ? formatFillInPostTitle(shift.shift_date) : 'Fill-in applicants');
       setApplications(rows);
-      setUnreadMap(unread);
     } catch (error) {
       setApplications([]);
       Alert.alert(
@@ -142,7 +138,6 @@ export default function ClinicShiftApplicationsScreen() {
                       application={application}
                       clinicId={clinicId ?? ''}
                       returnTo={resolvedReturnTo}
-                      hasUnreadMessages={Boolean(unreadMap[application.id])}
                       onUpdated={() => void load()}
                       onConfirmed={(payload) => showCelebration(payload)}
                     />

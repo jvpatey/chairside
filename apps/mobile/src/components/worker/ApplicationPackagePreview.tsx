@@ -107,7 +107,7 @@ export function ApplicationPackagePreview({
   const showCoverNoteSection =
     showDefaultNote &&
     (coverNote !== undefined ? Boolean(applicationCoverNote) : true);
-  const coverNoteTitle = coverNote !== undefined ? 'Message for clinic' : 'Cover note';
+  const coverNoteTitle = 'Cover note';
   const resumeName = profile.resume_file_name ?? 'PDF attached';
 
   return (

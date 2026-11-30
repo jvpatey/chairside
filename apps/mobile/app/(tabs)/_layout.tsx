@@ -9,7 +9,6 @@ import { useAdaptiveTabScreenOptions } from '@/components/navigation/useAdaptive
 import { useAuth } from '@/contexts/AuthContext';
 import { SidebarCollapseProvider } from '@/contexts/SidebarCollapseContext';
 import { TabAtmosphereShell } from '@/contexts/TabAtmosphereContext';
-import { MessageUnreadProvider } from '@/contexts/MessageUnreadContext';
 import { ApplicationTabBadgeProvider, useApplicationTabBadge } from '@/contexts/ApplicationTabBadgeContext';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { fillInTabIcon } from '@/lib/fillInIcons';
@@ -79,15 +78,13 @@ export default function TabLayout() {
 
   return (
     <SidebarCollapseProvider defaultCollapsed>
-      <MessageUnreadProvider role="worker">
-        <ApplicationTabBadgeProvider role="worker">
-          <TabAtmosphereShell role="worker">
-            <WorkerSetupGate>
-              <WorkerTabNavigator key={userId} />
-            </WorkerSetupGate>
-          </TabAtmosphereShell>
-        </ApplicationTabBadgeProvider>
-      </MessageUnreadProvider>
+      <ApplicationTabBadgeProvider role="worker">
+        <TabAtmosphereShell role="worker">
+          <WorkerSetupGate>
+            <WorkerTabNavigator key={userId} />
+          </WorkerSetupGate>
+        </TabAtmosphereShell>
+      </ApplicationTabBadgeProvider>
     </SidebarCollapseProvider>
   );
 }

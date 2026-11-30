@@ -510,6 +510,7 @@ export default function FillInsScreen() {
                       <WorkerApplicationListCard
                         key={application.id}
                         application={application}
+                        onUpdated={() => void load()}
                         returnTo="fill-ins-tab"
                       />
                     ))}
@@ -537,6 +538,7 @@ export default function FillInsScreen() {
                       <WorkerApplicationListCard
                         key={application.id}
                         application={application}
+                        onUpdated={() => void load()}
                         returnTo="fill-ins-tab"
                       />
                     ))}
@@ -566,6 +568,7 @@ export default function FillInsScreen() {
                           <WorkerApplicationListCard
                             key={application.id}
                             application={application}
+                            onUpdated={() => void load()}
                             returnTo="fill-ins-tab"
                           />
                         ))}
@@ -580,6 +583,7 @@ export default function FillInsScreen() {
                           <WorkerApplicationListCard
                             key={application.id}
                             application={application}
+                            onUpdated={() => void load()}
                             returnTo="fill-ins-tab"
                           />
                         ))}
@@ -594,6 +598,7 @@ export default function FillInsScreen() {
                           <WorkerApplicationListCard
                             key={application.id}
                             application={application}
+                            onUpdated={() => void load()}
                             returnTo="fill-ins-tab"
                           />
                         ))}
@@ -608,6 +613,7 @@ export default function FillInsScreen() {
                           <WorkerApplicationListCard
                             key={application.id}
                             application={application}
+                            onUpdated={() => void load()}
                             returnTo="fill-ins-tab"
                           />
                         ))}

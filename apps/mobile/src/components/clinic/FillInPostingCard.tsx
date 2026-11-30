@@ -113,18 +113,15 @@ export function FillInPostingCard({
     detailLine: {
       fontSize: 15,
       lineHeight: 20,
-    },
-    hours: {
-      fontFamily: fontSemibold,
-      fontWeight: '600' as const,
       color: colors.labelPrimary,
     },
-    separator: {
-      color: colors.labelTertiary,
-    },
     role: {
+      fontSize: 12,
+      lineHeight: 16,
       fontFamily: fontSemibold,
       fontWeight: '600' as const,
+      letterSpacing: 0.4,
+      textTransform: 'uppercase' as const,
       color: brandColor,
     },
     meta: {
@@ -149,6 +146,9 @@ export function FillInPostingCard({
 
   const header = (
     <View style={styles.header}>
+      <Text style={styles.role} numberOfLines={1}>
+        {roleTitle}
+      </Text>
       <View style={styles.titleRow}>
         <Text style={styles.title} numberOfLines={1}>
           {dateLabel}
@@ -156,9 +156,7 @@ export function FillInPostingCard({
         <ShiftPostStatusBadge status={shift.status} shiftDate={shift.shift_date} />
       </View>
       <Text style={styles.detailLine} numberOfLines={2}>
-        <Text style={styles.hours}>{hoursLabel}</Text>
-        <Text style={styles.separator}>{'  ·  '}</Text>
-        <Text style={styles.role}>{roleTitle}</Text>
+        {hoursLabel}
       </Text>
       {metaLine ? (
         <Text style={styles.meta} numberOfLines={1}>

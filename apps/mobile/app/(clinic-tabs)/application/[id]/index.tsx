@@ -1,6 +1,6 @@
 import {
+  FILL_IN_PENDING_STATUSES,
   getClinicApplication,
-  getUnreadConversationMap,
   type ClinicApplication,
 } from '@chairside/api';
 import { formatPostTitleDisplay } from '@chairside/config';
@@ -21,8 +21,10 @@ import { useApplicationTabBadge } from '@/contexts/ApplicationTabBadgeContext';
 import { useHiringCelebration } from '@/hooks/useHiringCelebration';
 import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
 import {
+  getClinicShiftApplicantsRoute,
   navigateAfterClinicApplication,
   type ClinicApplicationReturnTarget,
+  type FillInReturnTarget,
 } from '@/lib/routing';
 import { useThemedStyles } from '@/theme';
 
@@ -60,7 +62,6 @@ export default function ClinicApplicationDetailScreen() {
   const resolvedSelectJobId = typeof selectJobId === 'string' ? selectJobId : undefined;
 
   const [application, setApplication] = useState<ClinicApplication | null>(null);
-  const [hasUnreadMessages, setHasUnreadMessages] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
   const [scheduleTarget, setScheduleTarget] = useState<ClinicApplication | null>(null);
@@ -94,10 +95,7 @@ export default function ClinicApplicationDetailScreen() {
 
     setIsLoading(true);
     try {
-      const [row, unreadMap] = await Promise.all([
-        getClinicApplication(clinicId, applicationId),
-        getUnreadConversationMap(clinicId, 'clinic'),
-      ]);
+      const row = await getClinicApplication(clinicId, applicationId);
 
       if (!row) {
         const message = 'This application may have been removed.';
@@ -109,10 +107,25 @@ export default function ClinicApplicationDetailScreen() {
         return;
       }
 
+      if (
+        row.post_type === 'shift' &&
+        row.shift_post_id &&
+        !row.worker_account_deleted &&
+        FILL_IN_PENDING_STATUSES.includes(row.status)
+      ) {
+        // Pending cover requests are reviewed from the shift's applicant list.
+        await markApplicationSeen(row.id);
+        const applicantsReturnTo: FillInReturnTarget =
+          resolvedReturnTo === 'dashboard-fill-ins' || resolvedReturnTo === 'postings-fill-ins'
+            ? resolvedReturnTo
+            : 'fill-ins-tab';
+        router.replace(getClinicShiftApplicantsRoute(row.shift_post_id, applicantsReturnTo));
+        return;
+      }
+
       setApplication(row);
       setFormError(null);
       await markApplicationSeen(row.id);
-      setHasUnreadMessages(Boolean(unreadMap[applicationId]));
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Please try again.';
       setFormError(message);
@@ -123,7 +136,7 @@ export default function ClinicApplicationDetailScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [applicationId, clinicId, goBack, markApplicationSeen, user?.id]);
+  }, [applicationId, clinicId, goBack, markApplicationSeen, resolvedReturnTo, user?.id]);
 
   useRefreshOnFocus(load);
 
@@ -149,7 +162,6 @@ export default function ClinicApplicationDetailScreen() {
               application={application}
               clinicId={clinicId}
               returnTo={resolvedReturnTo}
-              hasUnreadMessages={hasUnreadMessages}
               onUpdated={() => void load()}
               onScheduleInterview={(target, sheetMode = 'offer') => {
                 setScheduleMode(sheetMode);

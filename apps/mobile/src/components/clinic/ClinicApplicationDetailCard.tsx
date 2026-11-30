@@ -81,10 +81,7 @@ import {
   type ApplicationPdfPacketResult,
 } from '@/lib/applicationPdfPacket';
 import { getClinicCalendarRoute } from '@/lib/calendarNavigation';
-import {
-  getClinicApplicationMessagesRoute,
-  type ClinicApplicationReturnTarget,
-} from '@/lib/routing';
+import type { ClinicApplicationReturnTarget } from '@/lib/routing';
 import { showConfirmActionSheet } from '@/lib/confirmActionSheet';
 import { confirmHideClinicApplication } from '@/lib/clinicApplicationHide';
 import { getFirstName } from '@/lib/greeting';
@@ -105,7 +102,6 @@ type ClinicApplicationDetailCardProps = {
   application: ClinicApplication;
   clinicId: string;
   returnTo?: ClinicApplicationReturnTarget;
-  hasUnreadMessages?: boolean;
   onUpdated?: () => void;
   onShortlisted?: () => void;
   onScheduleInterview?: (application: ClinicApplication, mode?: InterviewScheduleSheetMode) => void;
@@ -434,7 +430,6 @@ function ActionPanel({
   primary,
   secondary,
   destructive,
-  messageAction,
   summaryAction,
   removeAction,
   accent = 'primary',
@@ -442,7 +437,6 @@ function ActionPanel({
   primary: ActionButtonSpec[];
   secondary: ActionButtonSpec[];
   destructive: ActionButtonSpec[];
-  messageAction: ActionButtonSpec;
   summaryAction?: ActionButtonSpec | null;
   removeAction: ActionButtonSpec | null;
   accent?: GradientAccent;
@@ -482,7 +476,7 @@ function ActionPanel({
         {hasWorkflow ? (
           <ApplicationActionButtons actions={workflowActions} accent={accent} />
         ) : null}
-        {hasWorkflow ? <View style={styles.divider} /> : null}
+        {hasWorkflow && summaryAction ? <View style={styles.divider} /> : null}
         {summaryAction ? (
           <View style={styles.summaryBlock}>
             <OnboardingButton
@@ -497,12 +491,6 @@ function ActionPanel({
             ) : null}
           </View>
         ) : null}
-        <OnboardingButton
-          label={messageAction.label}
-          accent={accent}
-          solid
-          onPress={messageAction.onPress}
-        />
         {removeAction ? (
           <OnboardingButton
             label={removeAction.label}
@@ -520,7 +508,6 @@ export function ClinicApplicationDetailCard({
   application,
   clinicId,
   returnTo = 'applications-tab',
-  hasUnreadMessages = false,
   onUpdated,
   onShortlisted,
   onScheduleInterview,
@@ -817,10 +804,6 @@ export function ClinicApplicationDetailCard({
     'canUseApplicationPdfExport',
   );
   const crmRecord = application.clinic_crm;
-
-  const handleMessage = () => {
-    router.push(getClinicApplicationMessagesRoute(application.id, returnTo));
-  };
 
   const handleOpenCrm = () => {
     if (!crmUnlocked) {
@@ -1247,11 +1230,6 @@ export function ClinicApplicationDetailCard({
             secondary={workflowActions.secondary}
             destructive={workflowActions.destructive}
             accent={accent}
-            messageAction={{
-              key: 'message',
-              label: hasUnreadMessages ? 'Message applicant · New' : 'Message applicant',
-              onPress: handleMessage,
-            }}
             summaryAction={
               !thinJobApplicant && canGenerateApplicationPdfPacket(application)
                 ? {
@@ -1275,11 +1253,7 @@ export function ClinicApplicationDetailCard({
                 : null
             }
           />
-        ) : (
-          <SurfaceCard padding="md" gap>
-            <OnboardingButton label="View messages" accent={accent} solid onPress={handleMessage} />
-          </SurfaceCard>
-        )}
+        ) : null}
 
         {hasInterviewDetails && !thinJobApplicant ? (
           <SurfaceCard padding="md" gap>

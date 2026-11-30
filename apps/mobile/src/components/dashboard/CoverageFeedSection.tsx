@@ -18,6 +18,9 @@ type CoverageFeedSectionProps = {
   icon?: keyof typeof Ionicons.glyphMap;
   viewAllLabel?: string;
   onViewAll?: () => void;
+  /** Optional quieter action shown before View all (e.g. Clear all). */
+  secondaryActionLabel?: string;
+  onSecondaryAction?: () => void;
   children: ReactNode;
   /** Quieter section chrome for secondary feeds (roles). */
   quiet?: boolean;
@@ -33,6 +36,8 @@ export function CoverageFeedSection({
   icon = 'time-outline',
   viewAllLabel = 'View all',
   onViewAll,
+  secondaryActionLabel,
+  onSecondaryAction,
   children,
   quiet = false,
   compact = false,
@@ -95,6 +100,13 @@ export function CoverageFeedSection({
       fontWeight: '600' as const,
       color: accentColor,
     },
+    secondaryActionLabel: {
+      fontSize: 14,
+      lineHeight: 18,
+      fontFamily: fontSemibold,
+      fontWeight: '600' as const,
+      color: colors.labelSecondary,
+    },
     body: {
       gap: spacing.sm,
       width: '100%' as const,
@@ -118,6 +130,19 @@ export function CoverageFeedSection({
           <View style={styles.countPill}>
             <Text style={styles.countText}>{count}</Text>
           </View>
+        ) : null}
+        {onSecondaryAction && secondaryActionLabel && (typeof count !== 'number' || count > 0) ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={secondaryActionLabel}
+            onPress={onSecondaryAction}
+            style={({ pressed, hovered }) => [
+              styles.viewAll,
+              webHover(hovered, pressed, webListRowHoverStyles(colors)),
+              pressed && { opacity: 0.85 },
+            ]}>
+            <Text style={styles.secondaryActionLabel}>{secondaryActionLabel}</Text>
+          </Pressable>
         ) : null}
         {onViewAll && (typeof count !== 'number' || count > 0) ? (
           <Pressable

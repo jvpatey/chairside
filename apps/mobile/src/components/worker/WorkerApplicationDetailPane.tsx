@@ -1,10 +1,4 @@
-import {
-  getUnreadConversationMap,
-  getWorkerApplication,
-  getWorkerAppliedShiftPost,
-  type WorkerApplication,
-  type WorkerAppliedShiftPost,
-} from '@chairside/api';
+import { getWorkerApplication, type WorkerApplication } from '@chairside/api';
 import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, Platform, View } from 'react-native';
@@ -13,7 +7,6 @@ import { FormErrorBanner } from '@/components/ui/FormErrorBanner';
 import { FormScreen } from '@/components/ui/FormScreen';
 import { PageLoadingDetail } from '@/components/ui/PageLoadingState';
 import { WorkerApplicationDetailCard } from '@/components/worker/WorkerApplicationDetailCard';
-import { WorkerConfirmedFillInDetail } from '@/components/worker/WorkerConfirmedFillInDetail';
 import { useApplicationTabBadge } from '@/contexts/ApplicationTabBadgeContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
@@ -22,10 +15,16 @@ import {
   getWorkerJobDetailRoute,
   getWorkerShiftDetailRoute,
   type WorkerApplicationReturnTarget,
+  type WorkerShiftReturnTarget,
 } from '@/lib/routing';
-import { isPastShiftDate } from '@/lib/fillInFilters';
-import { formatConfirmedFillInHeadline } from '@/lib/fillInHistoryDisplay';
 import { useThemedStyles } from '@/theme';
+
+/** Fill-in requests live on the fill-in page itself — map where Back should land. */
+function getShiftReturnTarget(returnTo: WorkerApplicationReturnTarget): WorkerShiftReturnTarget {
+  return returnTo === 'dashboard-fill-ins' || returnTo === 'dashboard-applications'
+    ? 'dashboard-fill-ins'
+    : 'fill-ins-tab';
+}
 
 type WorkerApplicationDetailPaneProps = {
   applicationId: string;
@@ -43,8 +42,6 @@ export function WorkerApplicationDetailPane({
 }: WorkerApplicationDetailPaneProps) {
   const { user } = useAuth();
   const [application, setApplication] = useState<WorkerApplication | null>(null);
-  const [confirmedShift, setConfirmedShift] = useState<WorkerAppliedShiftPost | null>(null);
-  const [hasUnreadMessages, setHasUnreadMessages] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
   const { markApplicationSeen, refreshPending } = useApplicationTabBadge();
@@ -55,7 +52,6 @@ export function WorkerApplicationDetailPane({
 
   const handleClosed = useCallback(async () => {
     setApplication(null);
-    setConfirmedShift(null);
     setFormError(null);
     onClose?.();
     await refreshPending();
@@ -64,17 +60,13 @@ export function WorkerApplicationDetailPane({
   const load = useCallback(async () => {
     if (!user?.id || !applicationId) {
       setApplication(null);
-      setConfirmedShift(null);
       setIsLoading(false);
       return;
     }
 
     setIsLoading(true);
     try {
-      const [row, unreadMap] = await Promise.all([
-        getWorkerApplication(user.id, applicationId),
-        getUnreadConversationMap(user.id, 'worker'),
-      ]);
+      const row = await getWorkerApplication(user.id, applicationId);
       if (!row) {
         const message = 'This application may have been removed.';
         setFormError(message);
@@ -84,17 +76,16 @@ export function WorkerApplicationDetailPane({
         onClose?.();
         return;
       }
+      if (row.post_type === 'shift' && row.shift_post_id) {
+        // Fill-in requests (pending, confirmed, or closed) live on the fill-in page itself.
+        await markApplicationSeen(row.id);
+        router.replace(getWorkerShiftDetailRoute(row.shift_post_id, getShiftReturnTarget(returnTo)));
+        return;
+      }
+
       setApplication(row);
       setFormError(null);
       await markApplicationSeen(row.id);
-      setHasUnreadMessages(Boolean(unreadMap[applicationId]));
-
-      if (row.post_type === 'shift' && row.status === 'hired' && row.shift_post_id) {
-        const shift = await getWorkerAppliedShiftPost(row.shift_post_id);
-        setConfirmedShift(shift);
-      } else {
-        setConfirmedShift(null);
-      }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Please try again.';
       setFormError(message);
@@ -105,7 +96,7 @@ export function WorkerApplicationDetailPane({
     } finally {
       setIsLoading(false);
     }
-  }, [applicationId, markApplicationSeen, onClose, user?.id]);
+  }, [applicationId, markApplicationSeen, onClose, returnTo, user?.id]);
 
   useRefreshOnFocus(load);
 
@@ -124,18 +115,9 @@ export function WorkerApplicationDetailPane({
     }
   };
 
-  const isConfirmedFillIn =
-    application?.post_type === 'shift' && application.status === 'hired' && confirmedShift;
-
-  const headerTitle = isConfirmedFillIn
-    ? formatConfirmedFillInHeadline(isPastShiftDate(application?.shift_date))
-    : 'Your application';
-  const headerSubtitle = isConfirmedFillIn ? application?.clinic_name : undefined;
-
   return (
     <FormScreen
-      title={headerTitle}
-      subtitle={headerSubtitle}
+      title={application ? 'Your application' : ''}
       accent="tertiary"
       onBack={onClose}
       backLabel={embedded ? 'Close' : undefined}
@@ -145,19 +127,10 @@ export function WorkerApplicationDetailPane({
         <FormErrorBanner message={formError} />
         {isLoading ? (
           <PageLoadingDetail />
-        ) : isConfirmedFillIn && application ? (
-          <WorkerConfirmedFillInDetail
-            application={application}
-            shift={confirmedShift}
-            returnTo={returnTo}
-            hasUnreadMessages={hasUnreadMessages}
-            onCancelled={() => void handleClosed()}
-          />
         ) : application ? (
           <WorkerApplicationDetailCard
             application={application}
             returnTo={returnTo}
-            hasUnreadMessages={hasUnreadMessages}
             onViewPosting={handleViewPosting}
             onUpdated={() => void load()}
             onCancelled={() => void handleClosed()}

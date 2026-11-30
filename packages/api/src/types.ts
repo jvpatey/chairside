@@ -1054,6 +1054,19 @@ export type Database = {
         Args: { p_clinic_id: string; p_quantity: number; p_external_ref: string };
         Returns: undefined;
       };
+      get_confirmed_fill_in_worker_contact: {
+        Args: { p_application_id: string };
+        Returns: { phone: string | null; email: string | null }[];
+      };
+      get_confirmed_fill_in_clinic_contact: {
+        Args: { p_application_id: string };
+        Returns: {
+          clinic_name: string | null;
+          contact_name: string | null;
+          phone: string | null;
+          email: string | null;
+        }[];
+      };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;

@@ -1,24 +1,8 @@
-import { useLocalSearchParams } from 'expo-router';
+import { Redirect } from 'expo-router';
 
-import { MessageSplitView } from '@/components/messaging/MessageSplitView';
-import { WorkerMessagesInboxPanel } from '@/components/messaging/WorkerMessagesInboxPanel';
-import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import { WORKER_HOME } from '@/lib/routing';
 
-export default function WorkerMessagesScreen() {
-  const { isTablet } = useResponsiveLayout();
-  const { conversationId } = useLocalSearchParams<{ conversationId?: string }>();
-  const initialConversationId =
-    typeof conversationId === 'string' ? conversationId : undefined;
-
-  if (isTablet) {
-    return (
-      <MessageSplitView
-        role="worker"
-        masterView="inbox"
-        initialConversationId={initialConversationId}
-      />
-    );
-  }
-
-  return <WorkerMessagesInboxPanel />;
+/** In-app messaging has been removed; keep old links from landing on a dead screen. */
+export default function WorkerMessagingRemovedRedirect() {
+  return <Redirect href={WORKER_HOME} />;
 }

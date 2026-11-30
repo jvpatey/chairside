@@ -195,7 +195,6 @@ type WorkerOverviewPanelProps = {
   shiftApplications: WorkerApplication[];
   savedJobIds?: Set<string>;
   savedShiftIds?: Set<string>;
-  unreadMap?: Record<string, boolean>;
   onJobPress?: (jobId: string) => void;
   onShiftPress?: (shiftId: string) => void;
   onToggleSavedJob?: (jobId: string, nextSaved: boolean) => void;
@@ -213,7 +212,6 @@ export function WorkerOverviewPanel({
   shiftApplications,
   savedJobIds,
   savedShiftIds,
-  unreadMap,
   onJobPress,
   onShiftPress,
   onToggleSavedJob,
@@ -236,14 +234,9 @@ export function WorkerOverviewPanel({
   const previewJobApplications = useMemo(() => {
     const { active } = partitionWorkerApplications(jobApplications);
     return [...active]
-      .sort((a, b) => {
-        const aUnread = unreadMap?.[a.id] ? 1 : 0;
-        const bUnread = unreadMap?.[b.id] ? 1 : 0;
-        if (aUnread !== bUnread) return bUnread - aUnread;
-        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-      })
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
       .slice(0, 5);
-  }, [jobApplications, unreadMap]);
+  }, [jobApplications]);
 
   const { upcomingConfirmed, upcomingInProgress } = useMemo(
     () => partitionWorkerShiftApplications(shiftApplications),
@@ -339,7 +332,6 @@ export function WorkerOverviewPanel({
                     key={application.id}
                     application={application}
                     embedded={embedded}
-                    hasUnreadMessages={Boolean(unreadMap?.[application.id])}
                     returnTo="dashboard-fill-ins"
                   />
                 ))}
@@ -353,7 +345,6 @@ export function WorkerOverviewPanel({
                     key={application.id}
                     application={application}
                     embedded={embedded}
-                    hasUnreadMessages={Boolean(unreadMap?.[application.id])}
                     returnTo="dashboard-fill-ins"
                   />
                 ))}
@@ -378,7 +369,6 @@ export function WorkerOverviewPanel({
                 key={application.id}
                 application={application}
                 embedded={embedded}
-                hasUnreadMessages={Boolean(unreadMap?.[application.id])}
                 returnTo="dashboard-applications"
               />
             ))}

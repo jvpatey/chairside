@@ -66,7 +66,6 @@ import { buildResumeFileName } from '@/lib/openResumePreview';
 import { getWorkerCalendarRoute } from '@/lib/calendarNavigation';
 import {
   getApplyRoute,
-  getWorkerApplicationMessagesRoute,
   getWorkerApplicationPostingReturnOptions,
   getWorkerClinicProfileRoute,
   getWorkerJobDetailRoute,
@@ -90,7 +89,6 @@ type WorkerApplicationDetailCardProps = {
   onCancelled?: () => void;
   onUpdated?: () => void;
   onHidden?: () => void;
-  hasUnreadMessages?: boolean;
 };
 
 type ActionButtonSpec = {
@@ -391,7 +389,6 @@ function WorkerActionPanel({
   primary,
   secondary,
   destructive,
-  messageAction,
   postingAction,
   clinicProfileAction,
   removeAction,
@@ -399,7 +396,6 @@ function WorkerActionPanel({
   primary: ActionButtonSpec[];
   secondary: ActionButtonSpec[];
   destructive: ActionButtonSpec[];
-  messageAction: ActionButtonSpec;
   postingAction: ActionButtonSpec | null;
   clinicProfileAction: ActionButtonSpec | null;
   removeAction: ActionButtonSpec | null;
@@ -426,13 +422,9 @@ function WorkerActionPanel({
     <SurfaceCard padding="md">
       <View style={styles.actionStack}>
         {hasWorkflow ? <ApplicationActionButtons actions={workflowActions} /> : null}
-        {hasWorkflow ? <View style={styles.divider} /> : null}
-        <OnboardingButton
-          label={messageAction.label}
-          solid
-          accent="tertiary"
-          onPress={messageAction.onPress}
-        />
+        {hasWorkflow && (postingAction || clinicProfileAction || removeAction) ? (
+          <View style={styles.divider} />
+        ) : null}
         {postingAction ? (
           <OnboardingButton
             label={postingAction.label}
@@ -478,7 +470,6 @@ export function WorkerApplicationDetailCard({
   onCancelled,
   onUpdated,
   onHidden,
-  hasUnreadMessages = false,
 }: WorkerApplicationDetailCardProps) {
   const { showToast } = useToast();
   const [rescheduleVisible, setRescheduleVisible] = useState(false);
@@ -513,10 +504,6 @@ export function WorkerApplicationDetailCard({
       borderRadius: 8,
     },
   }));
-
-  const handleMessage = () => {
-    router.push(getWorkerApplicationMessagesRoute(application.id, returnTo));
-  };
 
   const postingReturnOptions = getWorkerApplicationPostingReturnOptions(
     application.id,
@@ -851,16 +838,6 @@ export function WorkerApplicationDetailCard({
 
   const workflowActions = buildWorkflowActions();
 
-  const messageAction: ActionButtonSpec = {
-    key: 'message',
-    label: clinicDeleted
-      ? 'View messages'
-      : hasUnreadMessages
-        ? 'Message clinic · New'
-        : 'Message clinic',
-    onPress: handleMessage,
-  };
-
   const postingAction: ActionButtonSpec | null = canViewPosting
     ? {
         key: 'posting',
@@ -974,7 +951,6 @@ export function WorkerApplicationDetailCard({
 
         {clinicDeleted ? (
           <SurfaceCard padding="md" gap>
-            <OnboardingButton label="View messages" accent="tertiary" onPress={handleMessage} />
             {canHide ? (
               <OnboardingButton
                 label="Remove from list"
@@ -988,7 +964,6 @@ export function WorkerApplicationDetailCard({
             primary={workflowActions.primary}
             secondary={workflowActions.secondary}
             destructive={workflowActions.destructive}
-            messageAction={messageAction}
             postingAction={postingAction}
             clinicProfileAction={clinicProfileAction}
             removeAction={removeAction}

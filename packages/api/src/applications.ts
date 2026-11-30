@@ -388,6 +388,8 @@ export type ConfirmedFillInSummary = {
   shiftDate: string;
   startTime: string | null;
   endTime: string | null;
+  roleType: string | null;
+  hoursTbd: boolean;
 };
 
 function isFillInPendingStatus(status: ApplicationStatus): boolean {
@@ -1895,6 +1897,53 @@ export async function getShiftPostPendingApplicationCountsMap(
   return counts;
 }
 
+export type ConfirmedFillInClinicContact = {
+  clinicName: string | null;
+  contactName: string | null;
+  phone: string | null;
+  email: string | null;
+};
+
+/** Clinic phone + email for the worker on a confirmed fill-in (null otherwise). */
+export async function getConfirmedFillInClinicContact(
+  applicationId: string,
+): Promise<ConfirmedFillInClinicContact | null> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.rpc('get_confirmed_fill_in_clinic_contact', {
+    p_application_id: applicationId,
+  });
+  if (error) throw error;
+  const row = (Array.isArray(data) ? data[0] : data) as
+    | { clinic_name: string | null; contact_name: string | null; phone: string | null; email: string | null }
+    | undefined;
+  if (!row) return null;
+  return {
+    clinicName: row.clinic_name ?? null,
+    contactName: row.contact_name ?? null,
+    phone: row.phone ?? null,
+    email: row.email ?? null,
+  };
+}
+
+export type ConfirmedFillInWorkerContact = {
+  phone: string | null;
+  email: string | null;
+};
+
+/** Candidate phone + email for the clinic on a confirmed fill-in (null otherwise). */
+export async function getConfirmedFillInWorkerContact(
+  applicationId: string,
+): Promise<ConfirmedFillInWorkerContact | null> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.rpc('get_confirmed_fill_in_worker_contact', {
+    p_application_id: applicationId,
+  });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) return null;
+  return { phone: row.phone ?? null, email: row.email ?? null };
+}
+
 export async function listUpcomingConfirmedFillIns(
   clinicId: string,
   options?: ClinicLocationScopeOptions,
@@ -1904,7 +1953,7 @@ export async function listUpcomingConfirmedFillIns(
 
   let shiftsQuery = supabase
     .from('shift_posts')
-    .select('id, shift_date, start_time, end_time')
+    .select('id, shift_date, start_time, end_time, role_type, hours_tbd')
     .eq('clinic_id', clinicId);
   if (isActiveLocationScope(options?.locationIds)) {
     shiftsQuery = shiftsQuery.in('location_id', options.locationIds);
@@ -1935,6 +1984,7 @@ export async function listUpcomingConfirmedFillIns(
     )
     .in('shift_post_id', shiftIds)
     .eq('status', 'hired')
+    .is('clinic_hidden_at', null)
     .order('created_at', { ascending: false });
 
   if (error) throw error;
@@ -1957,6 +2007,8 @@ export async function listUpcomingConfirmedFillIns(
       shiftDate: shift.shift_date,
       startTime: shift.start_time,
       endTime: shift.end_time,
+      roleType: shift.role_type ?? null,
+      hoursTbd: Boolean(shift.hours_tbd),
     });
   }
 

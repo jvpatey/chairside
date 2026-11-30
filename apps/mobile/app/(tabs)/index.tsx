@@ -223,6 +223,7 @@ export default function WorkerDashboardScreen() {
             <WorkerApplicationListCard
               key={application.id}
               application={application}
+              onUpdated={() => void loadDashboard()}
               returnTo="dashboard-fill-ins"
               compact
             />

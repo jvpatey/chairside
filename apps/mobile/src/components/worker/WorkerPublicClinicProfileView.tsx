@@ -16,7 +16,6 @@ import {
   ProfileTagRow,
   SectionPanel,
 } from '@/components/profile/ProfileDetailBlocks';
-import { CardInfoPanel, CardInfoPanelText } from '@/components/ui/CardInfoPanel';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import { ClinicLocationCard } from '@/components/worker/ClinicLocationCard';
 import { useClinicLogoUri } from '@/hooks/useClinicLogoUri';
@@ -32,7 +31,6 @@ type WorkerPublicClinicProfileViewProps = {
   onJobPress: (jobId: string) => void;
   onShiftPress: (shiftId: string) => void;
   /** Hide candidate messaging copy when a clinic is viewing another clinic. */
-  audience?: 'worker' | 'clinic';
 };
 
 function normalizeWebsiteUrl(url: string): string {
@@ -234,7 +232,6 @@ export function WorkerPublicClinicProfileView({
   shifts,
   onJobPress,
   onShiftPress,
-  audience = 'worker',
 }: WorkerPublicClinicProfileViewProps) {
   const logoUri = useClinicLogoUri(profile.logo_storage_path);
   const locationLabel = [profile.city, getProvinceLabel(profile.province)].filter(Boolean).join(', ');
@@ -248,10 +245,6 @@ export function WorkerPublicClinicProfileView({
   const practiceDoctors = profile.practice_doctors ?? [];
   const hasDoctors = practiceDoctors.length > 0;
   const hasPracticeDetails = Boolean(teamSizeLabel || softwareUsed.length > 0 || hasDoctors);
-  const acceptsGeneralMessages = profile.accepts_general_candidate_messages;
-  const hasNoPostings = jobs.length === 0 && shifts.length === 0;
-  const showGeneralMessageHint =
-    audience === 'worker' && acceptsGeneralMessages && hasNoPostings;
 
   const styles = useThemedStyles(({ spacing }) => ({
     sectionBlock: {
@@ -271,15 +264,6 @@ export function WorkerPublicClinicProfileView({
         locationLabel={locationLabel || null}
         plan={profile.pro_badge_plan ?? undefined}
       />
-
-      {showGeneralMessageHint ? (
-        <CardInfoPanel variant="info" icon="chatbubble-ellipses-outline" title="Open to inquiries">
-          <CardInfoPanelText>
-            This clinic accepts open inquiries from candidates, even without an open role or fill-in.
-            Use Message clinic below to introduce yourself.
-          </CardInfoPanelText>
-        </CardInfoPanel>
-      ) : null}
 
       {hasAbout ? (
         <SectionPanel
@@ -357,11 +341,7 @@ export function WorkerPublicClinicProfileView({
           <ProfileEmptyState
             icon="briefcase-outline"
             title="No open roles right now"
-            description={
-              audience === 'worker' && acceptsGeneralMessages
-                ? 'No roles are posted, but you can still message this clinic if you are interested in working there.'
-                : 'Check back later for new opportunities.'
-            }
+            description="Check back later for new opportunities."
           />
         )}
       </View>
@@ -380,11 +360,7 @@ export function WorkerPublicClinicProfileView({
           <ProfileEmptyState
             icon={FILL_IN_ICON.outline}
             title="No open fill-ins right now"
-            description={
-              audience === 'worker' && acceptsGeneralMessages
-                ? 'No fill-ins are posted, but you can still message this clinic about future opportunities.'
-                : 'This clinic has no upcoming shifts posted.'
-            }
+            description="This clinic has no upcoming shifts posted."
           />
         )}
       </View>
