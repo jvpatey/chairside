@@ -1213,15 +1213,21 @@ async function handleApplicationInsert(
   let clinicSmsMessage: string | null = null;
   let clinicDecisionUrl = applicationUrl;
   if (isShiftRequest && shiftPostId) {
-    const [{ data: clinic }, { data: shift }, decisionToken] = await Promise.all([
+    const [{ data: clinic }, { data: shift }] = await Promise.all([
       supabase.from('clinic_profiles').select('phone').eq('id', clinicId).maybeSingle(),
       supabase
         .from('shift_posts')
         .select('shift_date, start_time, end_time, hours_tbd')
         .eq('id', shiftPostId)
         .maybeSingle(),
-      createFillInDecisionToken(supabase, applicationId),
     ]);
+    // The token RPC also writes the reply code, so read the code only after it has run.
+    const decisionToken = await createFillInDecisionToken(supabase, applicationId);
+    const { data: decisionRow } = await supabase
+      .from('fill_in_decision_tokens')
+      .select('reply_code')
+      .eq('application_id', applicationId)
+      .maybeSingle();
     clinicSmsPhone = normalizeE164((clinic?.phone as string | null | undefined) ?? null);
     clinicDecisionUrl = buildApplicationUrl(applicationId, decisionToken);
     clinicSmsMessage = buildClinicCoverRequestSms({
@@ -1231,6 +1237,7 @@ async function handleApplicationInsert(
       endTime: (shift?.end_time as string | null | undefined) ?? null,
       hoursTbd: shift?.hours_tbd === true,
       decisionUrl: clinicDecisionUrl,
+      replyCode: (decisionRow as { reply_code?: string | null } | null)?.reply_code ?? null,
     });
   }
 

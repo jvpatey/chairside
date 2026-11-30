@@ -143,6 +143,7 @@ export function ClinicNearbyListings({ kind, nearby }: ClinicNearbyListingsProps
                   key={shift.id}
                   shift={shift}
                   distanceLabel={shift.distanceLabel}
+                  readOnly
                 />
               ))}
         </ResponsiveGrid>

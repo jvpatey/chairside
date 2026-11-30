@@ -14,6 +14,8 @@ export type DashboardQuickActionConfig = {
   description: string;
   icon: Parameters<typeof DashboardQuickActionTile>[0]['icon'];
   variant?: DashboardQuickActionVariant;
+  /** Filled brand tile so the action stands out. See `DashboardQuickActionTile`. */
+  solid?: boolean;
   disabled?: boolean;
   dimmed?: boolean;
   accessibilityHint?: string;
@@ -55,6 +57,7 @@ export function DashboardQuickActionsRow({
               description={action.description}
               icon={action.icon}
               variant={action.variant}
+              solid={action.solid}
               compact={compact}
               disabled={action.disabled}
               dimmed={action.dimmed}

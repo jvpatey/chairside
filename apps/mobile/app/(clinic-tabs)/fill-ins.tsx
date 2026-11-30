@@ -546,6 +546,7 @@ export default function ClinicFillInsScreen() {
                   description: 'We’ll text matching professionals',
                   icon: FILL_IN_ICON.outline,
                   variant: 'secondary',
+                  solid: true,
                   dimmed: fillInLimitReached,
                   onPress: handlePostFillInPress,
                 },
@@ -563,7 +564,7 @@ export default function ClinicFillInsScreen() {
             />
             {compact ? (
               <OnboardingButton
-                label="+ Post"
+                label="Post"
                 accent="secondary"
                 variant={fillInLimitReached ? 'secondary' : 'primary'}
                 onPress={handlePostFillInPress}

@@ -10,6 +10,7 @@ import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import { WorkerApplicationStatusLabel } from '@/components/matching/ApplicationStatusBadge';
 import { ClinicPostHeader } from '@/components/worker/ClinicPostHeader';
 import { WorkerConfirmedFillInCard } from '@/components/worker/WorkerConfirmedFillInCard';
+import { WorkerShiftApplicationCard } from '@/components/worker/WorkerShiftApplicationCard';
 import { useApplicationTabBadge } from '@/contexts/ApplicationTabBadgeContext';
 import {
   getWorkerApplicationRoute,
@@ -76,6 +77,16 @@ export function WorkerApplicationListCard({
   if (isConfirmedShift && application.shift_post_id) {
     return (
       <WorkerConfirmedFillInCard
+        application={application}
+        embedded={embedded}
+        onUpdated={onUpdated}
+      />
+    );
+  }
+
+  if (isShift && application.shift_post_id) {
+    return (
+      <WorkerShiftApplicationCard
         application={application}
         embedded={embedded}
         onUpdated={onUpdated}

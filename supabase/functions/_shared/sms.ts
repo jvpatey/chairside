@@ -219,15 +219,36 @@ export function buildClinicCoverRequestSms(input: {
   endTime?: string | null;
   hoursTbd?: boolean | null;
   decisionUrl: string;
+  /** 4-digit code the clinic replies with ("YES 4821" / "NO 4821"). Omit for link-only. */
+  replyCode?: string | null;
 }): string {
   const details = shiftDetails(input);
   const worker = input.workerName.trim() || 'A professional';
   const url = input.decisionUrl.trim();
-  const build = (name: string) =>
-    `Chairside: ${name} requested your fill-in for ${details}. Accept or decline: ${url}`;
+  const code = input.replyCode?.trim() ?? '';
 
+  if (!/^\d{4}$/.test(code)) {
+    const build = (name: string) =>
+      `Chairside: ${name} requested your fill-in for ${details}. Accept or decline: ${url}`;
+    return fitSms(
+      [build(worker), build(truncateName(worker, 24))],
+      url ? SMS_TWO_SEGMENT_LIMIT : SMS_SEGMENT_LIMIT,
+    );
+  }
+
+  const reply = `Reply YES ${code} to accept or NO ${code} to decline.`;
+  const build = (name: string, withUrl: boolean) =>
+    `Chairside: ${name} requested your fill-in for ${details}. ${reply}${
+      withUrl && url ? ` Or tap: ${url}` : ''
+    }`;
+  // Prefer the full text with the link; drop the link before dropping the reply instructions.
   return fitSms(
-    [build(worker), build(truncateName(worker, 24))],
+    [
+      build(worker, true),
+      build(truncateName(worker, 24), true),
+      build(worker, false),
+      build(truncateName(worker, 24), false),
+    ],
     url ? SMS_TWO_SEGMENT_LIMIT : SMS_SEGMENT_LIMIT,
   );
 }

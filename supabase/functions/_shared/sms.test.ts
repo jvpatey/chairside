@@ -304,3 +304,42 @@ Deno.test('fill-in decision SMS covers accepted, declined, and filled', () => {
   assert(gsmLength(declined) <= SMS_SEGMENT_LIMIT);
   assert(gsmLength(filled) <= SMS_SEGMENT_LIMIT);
 });
+
+Deno.test('clinic cover-request SMS carries the reply code and still links', () => {
+  const sms = buildClinicCoverRequestSms({
+    workerName: 'Alex Chen',
+    shiftDate: '2026-09-27',
+    startTime: '08:00',
+    endTime: '16:00',
+    replyCode: '4821',
+    decisionUrl:
+      'https://chairside.app/a/11111111-2222-3333-4444-555555555555?src=sms&t=abc123',
+  });
+  assertStringIncludes(sms, 'Reply YES 4821 to accept or NO 4821 to decline.');
+  assertStringIncludes(sms, 'Or tap: https://chairside.app/a/');
+  assert(gsmLength(sms) <= SMS_TWO_SEGMENT_LIMIT);
+  assert(isGsmOnly(sms));
+});
+
+Deno.test('clinic cover-request SMS drops the link before the reply instructions', () => {
+  const longName = 'Alexandria Maximiliana Christopherson-Montgomery the Third';
+  const sms = buildClinicCoverRequestSms({
+    workerName: longName,
+    shiftDate: '2026-09-27',
+    startTime: '08:00',
+    endTime: '16:00',
+    replyCode: '0042',
+    decisionUrl:
+      'https://chairside.app/a/11111111-2222-3333-4444-555555555555?src=sms&t=abc123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+  });
+  assertStringIncludes(sms, 'Reply YES 0042 to accept or NO 0042 to decline.');
+  assert(gsmLength(sms) <= SMS_TWO_SEGMENT_LIMIT);
+});
+
+Deno.test('clinic cover-request SMS without a reply code keeps the link-only copy', () => {
+  const sms = buildClinicCoverRequestSms({
+    workerName: 'Alex Chen',
+    decisionUrl: 'https://chairside.app/a/11111111-2222-3333-4444-555555555555?src=sms&t=abc123',
+  });
+  assertStringIncludes(sms, 'Accept or decline:');
+});

@@ -54,7 +54,6 @@ import {
 } from '@/lib/workerBrowseFilters';
 import {
   getWorkerFillInAvailabilityRoute,
-  getWorkerShiftDetailRoute,
   WORKER_APPLICATIONS,
   WORKER_OPEN_FILLINS,
   WORKER_PENDING_FILLINS,
@@ -93,10 +92,6 @@ export default function WorkerDashboardScreen() {
   const feedStyles = useThemedStyles(({ spacing }) => ({
     feedStack: {
       gap: spacing.xl,
-      width: '100%',
-    },
-    statusList: {
-      gap: spacing.sm,
       width: '100%',
     },
   }));
@@ -218,7 +213,7 @@ export default function WorkerDashboardScreen() {
       icon={FILL_IN_ICON.outline}
       onViewAll={hasActiveFillIns ? () => router.push(WORKER_PENDING_FILLINS) : undefined}>
       {hasActiveFillIns ? (
-        <View style={feedStyles.statusList}>
+        <CoverageCardGrid>
           {myFillIns.map((application) => (
             <WorkerApplicationListCard
               key={application.id}
@@ -228,7 +223,7 @@ export default function WorkerDashboardScreen() {
               compact
             />
           ))}
-        </View>
+        </CoverageCardGrid>
       ) : (
         <DashboardEmptyState
           icon={FILL_IN_ICON.outline}
@@ -254,7 +249,7 @@ export default function WorkerDashboardScreen() {
               key={shift.id}
               shift={shift}
               distanceLabel={shift.distanceLabel}
-              onPress={() => router.push(getWorkerShiftDetailRoute(shift.id, 'dashboard-fill-ins'))}
+              onRequested={() => void loadDashboard()}
             />
           ))}
         </CoverageCardGrid>

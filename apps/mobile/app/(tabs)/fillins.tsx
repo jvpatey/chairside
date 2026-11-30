@@ -419,7 +419,7 @@ export default function FillInsScreen() {
               onToggleSaved={() =>
                 void handleToggleSavedShift(shift.id, !savedShiftIds.has(shift.id))
               }
-              onPress={() => router.push(getWorkerShiftDetailRoute(shift.id, 'fill-ins-tab'))}
+              onRequested={() => void load()}
             />
           ))}
         </CoverageCardGrid>
@@ -438,7 +438,7 @@ export default function FillInsScreen() {
               onToggleSaved={() =>
                 void handleToggleSavedShift(shift.id, !savedShiftIds.has(shift.id))
               }
-              onPress={() => router.push(getWorkerShiftDetailRoute(shift.id, 'fill-ins-tab'))}
+              onRequested={() => void load()}
             />
           ))}
         </CoverageCardGrid>

@@ -342,7 +342,7 @@ export default function ClinicPostingsScreen() {
             />
             {compact ? (
               <OnboardingButton
-                label="+ Post"
+                label="Post"
                 accent="primary"
                 variant={roleLimitReached ? 'secondary' : 'primary'}
                 onPress={handlePostRolePress}
