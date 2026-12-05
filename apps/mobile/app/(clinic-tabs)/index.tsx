@@ -61,7 +61,8 @@ import { guardClinicPosting } from '@/lib/clinicPostingGuard';
 import { FILL_IN_ICON } from '@/lib/fillInIcons';
 import { isTodayOrUpcomingShiftDate } from '@/lib/fillInFilters';
 import { getClinicProfileNudge } from '@/lib/profileCompletionNudge';
-import { fontSemibold, useThemedStyles } from '@/theme';
+import { IS_WEB } from '@/lib/webPressableStyles';
+import { fontSemibold, spacing, useThemedStyles } from '@/theme';
 import {
   isClinicBillingFeatureUnlocked,
   isRolePostingLimitReached,
@@ -99,7 +100,7 @@ export default function ClinicDashboardScreen() {
     locationScope,
     accessibleLocations,
   } = useClinicActingContext();
-  const { isTablet } = useResponsiveLayout();
+  const { isWide } = useResponsiveLayout();
   const {
     billing,
     isBillingReady,
@@ -452,7 +453,13 @@ export default function ClinicDashboardScreen() {
       }
       quickActions={
         <FadeInSection delayMs={100}>
-          <View style={feedStyles.quickActionsStack}>
+          <View
+            style={[
+              feedStyles.quickActionsStack,
+              // Wide web leaves more room under these buttons than under the header
+              // rule. Pull the next section up so both sides match.
+              IS_WEB && isWide && { marginBottom: -spacing.lg },
+            ]}>
           <DashboardQuickActionsRow
             dense
             actions={[

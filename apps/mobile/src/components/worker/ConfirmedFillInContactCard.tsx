@@ -2,6 +2,7 @@ import type { ConfirmedFillInClinicContact } from '@chairside/api';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { ConfirmedContactSection } from '@/components/ui/ConfirmedContactSection';
+import type { MapsDestination } from '@/lib/mapsDirections';
 import { fontBold, useThemedStyles } from '@/theme';
 
 type ConfirmedFillInContactCardProps = {
@@ -9,6 +10,7 @@ type ConfirmedFillInContactCardProps = {
   dateLabel: string;
   isPast: boolean;
   address?: string | null;
+  mapsDestination?: MapsDestination | null;
   contact: ConfirmedFillInClinicContact | null;
   isLoading?: boolean;
 };
@@ -19,6 +21,7 @@ export function ConfirmedFillInContactCard({
   dateLabel,
   isPast,
   address,
+  mapsDestination = null,
   contact,
   isLoading = false,
 }: ConfirmedFillInContactCardProps) {
@@ -69,6 +72,7 @@ export function ConfirmedFillInContactCard({
         email={contact?.email}
         contactName={contact?.contactName}
         address={address}
+        mapsDestination={mapsDestination}
         isLoading={isLoading}
       />
     </View>

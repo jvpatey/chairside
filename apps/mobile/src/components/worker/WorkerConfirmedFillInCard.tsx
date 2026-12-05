@@ -23,6 +23,7 @@ import {
   HOURS_TO_BE_DISCUSSED_LABEL,
 } from '@/lib/shiftPostDisplay';
 import { formatTimeRangePreview } from '@/lib/time';
+import { getWorkerApplicationMapsDestination } from '@/lib/workerApplicationMaps';
 import { fontBold, fontSemibold, useTheme, useThemedStyles } from '@/theme';
 
 type WorkerConfirmedFillInCardProps = {
@@ -193,6 +194,7 @@ export function WorkerConfirmedFillInCard({
           email={contact?.email}
           contactName={contact?.contactName}
           address={address}
+          mapsDestination={getWorkerApplicationMapsDestination(application)}
           isLoading={!contactLoaded}
         />
         <View style={styles.actions}>

@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 
-import { FormScreen } from '@/components/ui/FormScreen';
-import { FillInAvailabilityManageView } from '@/components/worker/FillInAvailabilityManageView';
+import { ProfileDetailScreen } from '@/components/profile/ProfileDetailScreen';
+import { TextAlertsSettingsView } from '@/components/text-alerts/TextAlertsSettingsView';
 import {
   navigateToWorkerProfileHub,
   WORKER_FILLINS,
@@ -12,11 +12,10 @@ export default function FillInAvailabilityScreen() {
   const fromProfile = returnTo === 'profile';
 
   return (
-    <FormScreen
-      atmosphereAccent="primary"
-      accent="primary"
+    <ProfileDetailScreen
       title="Text alerts"
       subtitle="We’ll text you when a fill-in opens nearby."
+      accent="primary"
       onBack={() => {
         if (fromProfile) {
           navigateToWorkerProfileHub(router);
@@ -24,7 +23,7 @@ export default function FillInAvailabilityScreen() {
         }
         router.replace(WORKER_FILLINS);
       }}>
-      <FillInAvailabilityManageView />
-    </FormScreen>
+      <TextAlertsSettingsView role="worker" />
+    </ProfileDetailScreen>
   );
 }

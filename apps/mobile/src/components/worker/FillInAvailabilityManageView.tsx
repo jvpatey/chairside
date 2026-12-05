@@ -1,5 +1,9 @@
 import { Text, View } from 'react-native';
 
+import {
+  ProfileDetailStack,
+  profileSettingsHintStyle,
+} from '@/components/profile/ProfileDetailBlocks';
 import { ProfileSettingsCard } from '@/components/profile/ProfileSettingsCard';
 import { FillInModePanel } from '@/components/worker/FillInModePanel';
 import { FillInSmsPreview } from '@/components/worker/FillInSmsPreview';
@@ -11,8 +15,10 @@ export function FillInAvailabilityManageView() {
   const { workerProfile } = useWorkerProfile();
   const { smsActive } = getFillInSmsStatus(workerProfile);
 
-  const styles = useThemedStyles(({ spacing, colors }) => ({
-    content: { gap: spacing.lg },
+  const styles = useThemedStyles(({ spacing, colors, typography }) => ({
+    stack: {
+      gap: spacing.md,
+    },
     previewCard: {
       gap: spacing.sm,
     },
@@ -23,19 +29,28 @@ export function FillInAvailabilityManageView() {
       fontWeight: '600' as const,
       color: colors.labelTertiary,
     },
+    hint: profileSettingsHintStyle({ typography, colors }),
   }));
 
   return (
-    <View style={styles.content}>
-      <ProfileSettingsCard title="Text alerts" icon="chatbubble-ellipses-outline" iconAccent="primary">
-        <FillInModePanel variant="grouped" layout="textAlerts" />
-        {smsActive ? (
-          <View style={styles.previewCard}>
-            <Text style={styles.previewLabel}>Example text</Text>
-            <FillInSmsPreview />
-          </View>
-        ) : null}
+    <ProfileDetailStack>
+      <ProfileSettingsCard
+        title="Text alerts"
+        icon="chatbubble-ellipses-outline"
+        iconAccent="primary">
+        <View style={styles.stack}>
+          <FillInModePanel variant="grouped" layout="textAlerts" />
+          {smsActive ? (
+            <View style={styles.previewCard}>
+              <Text style={styles.previewLabel}>Example text</Text>
+              <FillInSmsPreview />
+            </View>
+          ) : null}
+        </View>
       </ProfileSettingsCard>
-    </View>
+      <Text style={styles.hint}>
+        Turn off anytime. Reply STOP on any text to opt out.
+      </Text>
+    </ProfileDetailStack>
   );
 }

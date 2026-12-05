@@ -48,10 +48,11 @@ export default function ClinicAccountProfileScreen() {
   const { fillInPricing } = useClinicBilling();
   const { photoUri: memberPhotoUri } = useClinicMemberPhoto();
   const { isCompact, isTablet } = useResponsiveLayout();
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const showAdminEntry =
     Platform.OS === 'web' && !isTablet && isPlatformAdminEmail(user?.email);
   const groupsEnabled = isClinicGroupsEnabled();
+  const textAlertsVerified = isClinicTextPhoneVerified(user, clinicProfile?.phone);
 
   const styles = useThemedStyles(({ spacing }) => ({
     content: { gap: spacing.lg },
@@ -123,10 +124,14 @@ export default function ClinicAccountProfileScreen() {
             title="Text alerts"
             subtitle={getClinicTextAlertsSubtitle({
               storedPhone: clinicProfile?.phone,
-              verified: isClinicTextPhoneVerified(user, clinicProfile?.phone),
+              verified: textAlertsVerified,
             })}
-            iconColor={colors.primary}
-            iconBackgroundColor={colors.primarySubtle}
+            iconColor={textAlertsVerified ? colors.success : colors.primary}
+            iconBackgroundColor={
+              textAlertsVerified
+                ? colorWithAlpha(colors.success, isDark ? 0.18 : 0.1)
+                : colors.primarySubtle
+            }
             onPress={() => router.push(CLINIC_PROFILE_TEXT_ALERTS)}
           />
           <ProfileSettingsRow

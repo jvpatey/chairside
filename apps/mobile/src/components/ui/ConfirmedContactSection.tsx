@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
+import { ApplicationClinicMapsLink } from '@/components/worker/ApplicationClinicMapsLink';
 import { SourcedListingContactActions } from '@/components/worker/SourcedListingContactActions';
+import type { MapsDestination } from '@/lib/mapsDirections';
 import { colorWithAlpha, fontSemibold, useTheme, useThemedStyles } from '@/theme';
 
 type ConfirmedContactSectionProps = {
@@ -11,6 +13,8 @@ type ConfirmedContactSectionProps = {
   email?: string | null;
   contactName?: string | null;
   address?: string | null;
+  /** When set with an address, shows Get directions under the address row. */
+  mapsDestination?: MapsDestination | null;
   isLoading?: boolean;
 };
 
@@ -24,6 +28,7 @@ export function ConfirmedContactSection({
   email,
   contactName,
   address,
+  mapsDestination = null,
   isLoading = false,
 }: ConfirmedContactSectionProps) {
   const { colors, isDark } = useTheme();
@@ -86,6 +91,10 @@ export function ConfirmedContactSection({
       letterSpacing: -0.2,
       color: c.labelPrimary,
     },
+    directions: {
+      alignSelf: 'flex-start' as const,
+      marginTop: spacing.xs,
+    },
   }));
 
   return (
@@ -113,6 +122,14 @@ export function ConfirmedContactSection({
           <View style={styles.addressText}>
             <Text style={styles.addressLabel}>Address</Text>
             <Text style={styles.addressValue}>{address}</Text>
+            {mapsDestination ? (
+              <View style={styles.directions}>
+                <ApplicationClinicMapsLink
+                  destination={mapsDestination}
+                  label="Get directions"
+                />
+              </View>
+            ) : null}
           </View>
         </View>
       ) : null}

@@ -484,6 +484,8 @@ export function WorkerShiftDetailPanel({
           )
       : undefined;
 
+  const isConfirmed = applicationView.kind === 'confirmed';
+
   const companion = (
     <WorkerCompanionListingBody
       layout={embedded ? 'pane' : 'page'}
@@ -497,13 +499,13 @@ export function WorkerShiftDetailPanel({
       notes={shift.description}
       badge={embedded ? undefined : <ShiftUrgencyBadge urgency={shift.urgency} />}
       contact={sourced && !embedded ? shift : null}
-      mapsDestination={mapsDestination}
+      mapsDestination={isConfirmed ? null : mapsDestination}
     />
   );
 
   const body = embedded ? (
     <>
-      {applicationView.kind === 'confirmed' ? (
+      {isConfirmed ? (
         <ConfirmedContactSection
           message={
             isPastShiftDate(shift.shift_date)
@@ -514,6 +516,7 @@ export function WorkerShiftDetailPanel({
           email={clinicContact?.email}
           contactName={clinicContact?.contactName}
           address={confirmedAddress}
+          mapsDestination={mapsDestination}
         />
       ) : applicationView.kind !== 'none' && shiftApplication ? (
         <FillInRequestStatusCard application={shiftApplication} />
@@ -522,12 +525,13 @@ export function WorkerShiftDetailPanel({
     </>
   ) : (
     <>
-      {applicationView.kind === 'confirmed' ? (
+      {isConfirmed ? (
         <ConfirmedFillInContactCard
           clinicName={clinicContact?.clinicName || displayName}
           dateLabel={dateTitle}
           isPast={isPastShiftDate(shift.shift_date)}
           address={confirmedAddress}
+          mapsDestination={mapsDestination}
           contact={clinicContact}
         />
       ) : applicationView.kind !== 'none' && shiftApplication ? (
