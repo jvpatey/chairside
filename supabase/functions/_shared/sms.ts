@@ -121,10 +121,10 @@ export function formatShiftDetailsForSms(input: {
 const shiftDetails = formatShiftDetailsForSms;
 
 /**
- * Fill-in alert SMS. Drops location, then compensation, then shortens the clinic name to fit.
+ * Fill-in alert SMS. Leads with "New fill-in" / "Fill-in updated", then facts + CTA.
+ * Drops location, then compensation, then shortens the clinic name to fit.
  * Never drops the brand prefix, clinic, date, call to action, or opt-out text.
- * A listing URL alone targets one GSM-7 segment: the link is ~74 characters, so the compact
- * fallback drops the "posted a" wording. A YES code plus link still allows two segments.
+ * A listing URL alone targets one GSM-7 segment; YES code plus link allows two.
  */
 export function buildFillInSms(input: {
   clinicName: string;
@@ -145,7 +145,7 @@ export function buildFillInSms(input: {
    */
   listingCta?: 'Apply' | 'Details' | null;
 }): string {
-  const verb = input.isUpdate ? 'updated' : 'posted';
+  const lead = input.isUpdate ? 'Fill-in updated' : 'New fill-in';
   const details = shiftDetails(input);
   const compensation = input.compensation?.trim();
   const compensationPart = compensation ? ` Pay: ${compensation}.` : '';
@@ -173,12 +173,13 @@ export function buildFillInSms(input: {
   const build = (clinicName: string, withLocation: boolean, withCompensation: boolean) => {
     const locationPart = withLocation && location ? ` (${location})` : '';
     const payPart = withCompensation ? compensationPart : '';
-    return `Chairside: ${clinicName}${locationPart} ${verb} a fill-in for ${details}.${payPart} ${callToAction} Reply STOP to opt out.`;
+    return `Chairside: ${lead} at ${clinicName}${locationPart} for ${details}.${payPart} ${callToAction} Reply STOP to opt out.`;
   };
 
   // Link without a YES code: aim for one segment, dropping copy before the link.
   if (listingUrl && !replyCode) {
-    const compact = `Chairside: ${truncateName(input.clinicName, 20)} fill-in ${details}. ${callToAction} Reply STOP to opt out.`;
+    // Ultra-compact: keep the moment lead; bare URL (no Apply/Details label) for long links.
+    const compact = `Chairside: ${lead} ${truncateName(input.clinicName, 20)} ${details}. ${listingUrl} Reply STOP to opt out.`;
     return fitSms([
       build(input.clinicName, true, true),
       build(input.clinicName, false, true),
@@ -213,8 +214,8 @@ export function buildOutreachSms(input: {
     : '';
   const build = (clinicName: string) =>
     details
-      ? `Chairside: ${clinicName} sent you a fill-in request for ${details}. Open Chairside to reply. Reply STOP to opt out.`
-      : `Chairside: ${clinicName} sent you a fill-in request. Open Chairside to reply. Reply STOP to opt out.`;
+      ? `Chairside: ${clinicName} messaged you about a fill-in for ${details}. Open Chairside to reply. Reply STOP to opt out.`
+      : `Chairside: ${clinicName} messaged you about a fill-in. Open Chairside to reply. Reply STOP to opt out.`;
 
   return fitSms([build(input.clinicName), build(truncateName(input.clinicName))]);
 }
@@ -237,7 +238,7 @@ export function buildClinicCoverRequestSms(input: {
 
   if (!/^\d{4}$/.test(code)) {
     const build = (name: string) =>
-      `Chairside: ${name} requested your fill-in for ${details}. Accept or decline: ${url}`;
+      `Chairside: ${name} wants to cover ${details}. Accept or decline: ${url}`;
     return fitSms(
       [build(worker), build(truncateName(worker, 24))],
       url ? SMS_TWO_SEGMENT_LIMIT : SMS_SEGMENT_LIMIT,
@@ -246,7 +247,7 @@ export function buildClinicCoverRequestSms(input: {
 
   const reply = `Reply YES ${code} to accept or NO ${code} to decline.`;
   const build = (name: string, withUrl: boolean) =>
-    `Chairside: ${name} requested your fill-in for ${details}. ${reply}${
+    `Chairside: ${name} wants to cover ${details}. ${reply}${
       withUrl && url ? ` Or tap: ${url}` : ''
     }`;
   // Prefer the full text with the link; drop the link before dropping the reply instructions.
@@ -283,7 +284,7 @@ export function buildFillInDecisionSms(input: {
     const build = (clinicName: string, withReason: boolean, withUrl: boolean) => {
       const reasonPart = withReason && reason ? ` (${reason})` : '';
       const urlPart = withUrl && url ? ` ${url}` : '';
-      return `Chairside: ${clinicName} ${verb} your fill-in for ${details}${reasonPart}.${urlPart}`;
+      return `Chairside: Your fill-in at ${clinicName} for ${details} was ${verb}${reasonPart}.${urlPart}`;
     };
     return fitSms(
       [
@@ -301,16 +302,16 @@ export function buildFillInDecisionSms(input: {
   if (input.outcome === 'accepted') {
     body = (clinicName) =>
       url
-        ? `Chairside: ${clinicName} confirmed you for ${details}. Details: ${url}`
-        : `Chairside: ${clinicName} confirmed you for ${details}. Open Chairside for details.`;
+        ? `Chairside: You're in for ${details} at ${clinicName}. Details: ${url}`
+        : `Chairside: You're in for ${details} at ${clinicName}. Open Chairside for details.`;
   } else if (input.outcome === 'filled') {
     body = (clinicName) =>
-      `Chairside: The fill-in at ${clinicName} for ${details} was covered by someone else.`;
+      `Chairside: That fill-in at ${clinicName} for ${details} was covered by someone else.`;
   } else {
     body = (clinicName) =>
       url
-        ? `Chairside: ${clinicName} declined your cover request for ${details}. ${url}`
-        : `Chairside: ${clinicName} declined your cover request for ${details}.`;
+        ? `Chairside: ${clinicName} passed on your cover request for ${details}. ${url}`
+        : `Chairside: ${clinicName} passed on your cover request for ${details}.`;
   }
 
   return fitSms([body(clinic), body(truncateName(clinic))], maxLength);
@@ -335,7 +336,7 @@ export function buildClinicFillInCancelledSms(input: {
   const build = (name: string, withReason: boolean, withUrl: boolean) => {
     const reasonPart = withReason && reason ? ` (${reason})` : '';
     const urlPart = withUrl && url ? ` ${url}` : '';
-    return `Chairside: ${name} cancelled your fill-in for ${details}${reasonPart}. Your shift is live again.${urlPart}`;
+    return `Chairside: ${name} cancelled for ${details}${reasonPart}. Your shift is live again.${urlPart}`;
   };
 
   return fitSms(

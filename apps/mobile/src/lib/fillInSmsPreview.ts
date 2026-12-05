@@ -69,5 +69,5 @@ export function buildFillInSmsPreviewBody(input: FillInSmsPreviewInput): string 
   const compensation = input.compensation?.trim();
   const payPart = compensation ? ` Pay: ${compensation}.` : '';
 
-  return `Chairside: ${clinicName}${locationPart} posted a fill-in for ${details}.${payPart} Reply YES 4821 to request. Details: chairsidedental.app/f/… Reply STOP to opt out.`;
+  return `Chairside: New fill-in at ${clinicName}${locationPart} for ${details}.${payPart} Reply YES 4821 to request. Details: chairsidedental.app/f/… Reply STOP to opt out.`;
 }

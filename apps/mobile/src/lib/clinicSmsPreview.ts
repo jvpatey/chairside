@@ -15,7 +15,7 @@ export type ClinicCoverRequestSmsPreviewInput = {
 
 /** Illustrative cover-request text shown on clinic Text alerts. */
 export const DEFAULT_CLINIC_COVER_REQUEST_SMS_BODY =
-  'Chairside: Alex requested your fill-in for tomorrow, 8 AM–5 PM. Reply YES 4821 to accept or NO 4821 to decline.';
+  'Chairside: Alex wants to cover tomorrow, 8 AM–5 PM. Reply YES 4821 to accept or NO 4821 to decline.';
 
 /** Builds a clinic cover-request preview with the same reply shape as production. */
 export function buildClinicCoverRequestSmsPreviewBody(
@@ -30,5 +30,5 @@ export function buildClinicCoverRequestSmsPreviewBody(
     [date, range].filter(Boolean).join(', ') ||
     (input.shiftDate || input.startTime ? 'schedule TBD' : 'tomorrow, 8 AM–5 PM');
 
-  return `Chairside: ${worker} requested your fill-in for ${details}. Reply YES 4821 to accept or NO 4821 to decline.`;
+  return `Chairside: ${worker} wants to cover ${details}. Reply YES 4821 to accept or NO 4821 to decline.`;
 }

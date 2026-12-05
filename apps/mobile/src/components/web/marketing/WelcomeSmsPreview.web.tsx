@@ -7,7 +7,7 @@ import { fontSemibold, useThemedStyles } from '@/theme';
  * Marketing SMS preview — mirrors production fill-in tone
  * (`Reply YES {code} to request` + Details) without real clinic PII.
  */
-const OFFER = 'Chairside: Dental Clinic posted a fill-in for Today, 9 AM-5 PM.';
+const OFFER = 'Chairside: New fill-in at Dental Clinic for Today, 9 AM-5 PM.';
 const REPLY_CODE = '4821';
 const DETAILS = 'Details: chairside.app/f/demo';
 

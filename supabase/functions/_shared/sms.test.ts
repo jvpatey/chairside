@@ -49,7 +49,7 @@ Deno.test('fill-in SMS keeps everything when it fits one segment', () => {
   });
   assertEquals(
     sms,
-    'Chairside: Bayview Dental (Halifax, NS) posted a fill-in for Sep 27, 8 AM-4 PM. Pay: $45/hr. Open Chairside to apply. Reply STOP to opt out.',
+    'Chairside: New fill-in at Bayview Dental (Halifax, NS) for Sep 27, 8 AM-4 PM. Pay: $45/hr. Open Chairside to apply. Reply STOP to opt out.',
   );
   assert(gsmLength(sms) <= SMS_SEGMENT_LIMIT);
 });
@@ -115,8 +115,8 @@ Deno.test('fill-in SMS always keeps brand, date and opt-out, and is GSM-only', (
     compensation: '45 $/h',
     isUpdate: true,
   });
-  assert(sms.startsWith('Chairside: Clinique Dentaire Elite'));
-  assertStringIncludes(sms, 'updated a fill-in for Sep 27, 8 AM-4 PM.');
+  assert(sms.startsWith('Chairside: Fill-in updated at Clinique Dentaire Elite'));
+  assertStringIncludes(sms, 'for Sep 27, 8 AM-4 PM.');
   assert(sms.endsWith('Reply STOP to opt out.'));
   assert(isGsmOnly(sms));
   assert(gsmLength(sms) <= SMS_SEGMENT_LIMIT);
@@ -204,7 +204,9 @@ Deno.test('fill-in SMS with a production-length link stays one segment for short
     compensation: '$45/hr',
     listingUrl,
   });
-  assertStringIncludes(sms, `Apply: ${listingUrl}`);
+  // May use Apply: on a longer fit, or a bare URL on the ultra-compact fallback.
+  assertStringIncludes(sms, listingUrl);
+  assert(sms.includes('New fill-in'));
   assert(sms.endsWith('Reply STOP to opt out.'));
   assert(gsmLength(sms) <= SMS_SEGMENT_LIMIT);
 });
@@ -233,7 +235,7 @@ Deno.test('fill-in SMS handles missing shift date as schedule TBD', () => {
     listingUrl: 'https://chairside.app/f/11111111-2222-3333-4444-555555555555',
     listingCta: 'Details',
   });
-  assertStringIncludes(sms, 'fill-in for schedule TBD.');
+  assertStringIncludes(sms, 'for schedule TBD.');
   assert(gsmLength(sms) <= SMS_TWO_SEGMENT_LIMIT);
 });
 
@@ -246,13 +248,13 @@ Deno.test('outreach SMS fits one segment with and without shift details', () => 
   });
   assertEquals(
     withShift,
-    'Chairside: Bayview Dental sent you a fill-in request for Sep 27, 8 AM-4 PM. Open Chairside to reply. Reply STOP to opt out.',
+    'Chairside: Bayview Dental messaged you about a fill-in for Sep 27, 8 AM-4 PM. Open Chairside to reply. Reply STOP to opt out.',
   );
 
   const noShift = buildOutreachSms({ clinicName: 'Bayview Dental' });
   assertEquals(
     noShift,
-    'Chairside: Bayview Dental sent you a fill-in request. Open Chairside to reply. Reply STOP to opt out.',
+    'Chairside: Bayview Dental messaged you about a fill-in. Open Chairside to reply. Reply STOP to opt out.',
   );
 });
 
@@ -265,7 +267,7 @@ Deno.test('clinic cover-request SMS includes Accept or decline CTA', () => {
     decisionUrl:
       'https://chairside.app/a/11111111-2222-3333-4444-555555555555?src=sms&t=abc123',
   });
-  assertStringIncludes(sms, 'Alex Chen requested');
+  assertStringIncludes(sms, 'Alex Chen wants to cover');
   assertStringIncludes(sms, 'Accept or decline:');
   assertStringIncludes(sms, 'chairside.app/a/');
   assert(gsmLength(sms) <= SMS_TWO_SEGMENT_LIMIT);
@@ -281,7 +283,7 @@ Deno.test('fill-in decision SMS covers accepted, declined, and filled', () => {
     endTime: '16:00',
     detailsUrl: 'https://chairside.app/a/11111111-2222-3333-4444-555555555555?src=sms',
   });
-  assertStringIncludes(accepted, 'confirmed you');
+  assertStringIncludes(accepted, "You're in for");
   assertStringIncludes(accepted, 'Details:');
 
   const declined = buildFillInDecisionSms({
@@ -291,7 +293,7 @@ Deno.test('fill-in decision SMS covers accepted, declined, and filled', () => {
     startTime: '08:00',
     endTime: '16:00',
   });
-  assertStringIncludes(declined, 'declined your cover request');
+  assertStringIncludes(declined, 'passed on your cover request');
 
   const filled = buildFillInDecisionSms({
     outcome: 'filled',
@@ -300,6 +302,7 @@ Deno.test('fill-in decision SMS covers accepted, declined, and filled', () => {
     startTime: '08:00',
     endTime: '16:00',
   });
+  assertStringIncludes(filled, 'That fill-in at Bayview Dental');
   assertStringIncludes(filled, 'covered by someone else');
   assert(gsmLength(accepted) <= SMS_TWO_SEGMENT_LIMIT);
   assert(gsmLength(declined) <= SMS_SEGMENT_LIMIT);
@@ -358,7 +361,7 @@ Deno.test('fill-in decision SMS supports cancelled and removed with reason', () 
   });
   assertEquals(
     cancelled,
-    `Chairside: Bayview Dental cancelled your fill-in for Sep 27, 8 AM-4 PM (Schedule changed). ${url}`,
+    `Chairside: Your fill-in at Bayview Dental for Sep 27, 8 AM-4 PM was cancelled (Schedule changed). ${url}`,
   );
   assert(gsmLength(cancelled) <= SMS_TWO_SEGMENT_LIMIT);
   assert(isGsmOnly(cancelled));
@@ -373,7 +376,7 @@ Deno.test('fill-in decision SMS supports cancelled and removed with reason', () 
   });
   assertEquals(
     removed,
-    'Chairside: Bayview Dental removed your fill-in for Sep 27, 8 AM-4 PM (Covered internally - team member returned).',
+    'Chairside: Your fill-in at Bayview Dental for Sep 27, 8 AM-4 PM was removed (Covered internally - team member returned).',
   );
   assert(gsmLength(removed) <= SMS_SEGMENT_LIMIT);
   assert(isGsmOnly(removed));
@@ -391,7 +394,7 @@ Deno.test('clinic fill-in cancelled SMS includes worker, schedule, reason, and r
   });
   assertEquals(
     withReason,
-    `Chairside: Alex Chen cancelled your fill-in for Sep 27, 8 AM-4 PM (Feeling unwell). Your shift is live again. ${url}`,
+    `Chairside: Alex Chen cancelled for Sep 27, 8 AM-4 PM (Feeling unwell). Your shift is live again. ${url}`,
   );
   assert(gsmLength(withReason) <= SMS_TWO_SEGMENT_LIMIT);
   assert(isGsmOnly(withReason));
@@ -404,7 +407,7 @@ Deno.test('clinic fill-in cancelled SMS includes worker, schedule, reason, and r
   });
   assertEquals(
     noReason,
-    'Chairside: Alex Chen cancelled your fill-in for Sep 27, 8 AM-4 PM. Your shift is live again.',
+    'Chairside: Alex Chen cancelled for Sep 27, 8 AM-4 PM. Your shift is live again.',
   );
   assert(gsmLength(noReason) <= SMS_SEGMENT_LIMIT);
   assert(isGsmOnly(noReason));

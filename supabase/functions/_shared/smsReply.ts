@@ -161,17 +161,17 @@ export function clinicReplyReply(outcome: ClinicReplyOutcome, workerName: string
   const who = workerName?.trim() || 'the candidate';
   switch (outcome) {
     case 'accepted':
-      return `Chairside: you accepted ${who}. They've been confirmed. Details are in the Chairside app.`;
+      return `Chairside: You're covered - ${who} is confirmed. Details are in the Chairside app.`;
     case 'declined':
-      return `Chairside: you declined ${who}. They've been notified.`;
+      return `Chairside: You declined ${who}. They've been notified.`;
     case 'filled':
-      return `Chairside: this fill-in is already filled. ${CLINIC_APP_POINTER}`;
+      return `Chairside: This fill-in is already filled. ${CLINIC_APP_POINTER}`;
     case 'already_decided':
-      return `Chairside: this request was already answered. ${CLINIC_APP_POINTER}`;
+      return `Chairside: This request was already answered. ${CLINIC_APP_POINTER}`;
     case 'expired':
-      return `Chairside: this request has expired. ${CLINIC_APP_POINTER}`;
+      return `Chairside: This request has expired. ${CLINIC_APP_POINTER}`;
     case 'unavailable':
-      return `Chairside: this request is no longer available. ${CLINIC_APP_POINTER}`;
+      return `Chairside: This request is no longer available. ${CLINIC_APP_POINTER}`;
     case 'none':
       return CLINIC_SMS_REPLY_COPY.none;
     case 'code_not_found':
@@ -186,14 +186,14 @@ export function clinicReplyReply(outcome: ClinicReplyOutcome, workerName: string
 export function outcomeReply(outcome: CoverRequestOutcome, clinicName: string): string {
   switch (outcome) {
     case 'requested':
-      return `Chairside: request sent to ${clinicName}. You'll get a Chairside notification if they confirm you.`;
+      return `Chairside: Request sent to ${clinicName}. We'll text you if they confirm.`;
     case 'already_requested':
-      return `Chairside: you've already requested this fill-in at ${clinicName}. You'll get a Chairside notification if they confirm you.`;
+      return `Chairside: You've already requested this fill-in at ${clinicName}. We'll text you if they confirm.`;
     case 'already_confirmed':
-      return `Chairside: you're already confirmed for this fill-in at ${clinicName}. See details in the Chairside app.`;
+      return `Chairside: You're already in for this fill-in at ${clinicName}. See details in the Chairside app.`;
     case 'shift_unavailable':
-      return `Chairside: sorry, this fill-in at ${clinicName} is no longer available. ${APP_POINTER}`;
+      return `Chairside: Sorry, this fill-in at ${clinicName} is no longer available. ${APP_POINTER}`;
     case 'not_eligible':
-      return `Chairside: we couldn't request this fill-in from your account. ${APP_POINTER}`;
+      return `Chairside: We couldn't request this fill-in from your account. ${APP_POINTER}`;
   }
 }

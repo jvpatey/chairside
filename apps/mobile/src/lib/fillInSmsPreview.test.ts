@@ -29,7 +29,7 @@ describe('buildFillInSmsPreviewBody', () => {
         compensation: '$65/hr',
       }),
     ).toBe(
-      'Chairside: Practice Clinic (Upper Tantallon, NS) posted a fill-in for Dec 4, 8 AM-5 PM. Pay: $65/hr. Reply YES 4821 to request. Details: chairsidedental.app/f/… Reply STOP to opt out.',
+      'Chairside: New fill-in at Practice Clinic (Upper Tantallon, NS) for Dec 4, 8 AM-5 PM. Pay: $65/hr. Reply YES 4821 to request. Details: chairsidedental.app/f/… Reply STOP to opt out.',
     );
   });
 
@@ -43,12 +43,12 @@ describe('buildFillInSmsPreviewBody', () => {
         hoursTbd: true,
         compensation: '',
       }),
-    ).toContain('posted a fill-in for Dec 4, hours to be discussed. Reply YES');
+    ).toContain('New fill-in at Practice Clinic (Upper Tantallon, NS) for Dec 4, hours to be discussed. Reply YES');
   });
 
   it('falls back gracefully while the form is empty', () => {
     expect(buildFillInSmsPreviewBody({})).toBe(
-      'Chairside: Your clinic posted a fill-in for schedule TBD. Reply YES 4821 to request. Details: chairsidedental.app/f/… Reply STOP to opt out.',
+      'Chairside: New fill-in at Your clinic for schedule TBD. Reply YES 4821 to request. Details: chairsidedental.app/f/… Reply STOP to opt out.',
     );
   });
 });

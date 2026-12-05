@@ -100,11 +100,11 @@ Deno.test('parseSmsReply reads NO as a decline and keeps the code', () => {
 Deno.test('clinic reply copy names the candidate and covers every outcome', () => {
   assertEquals(
     clinicReplyReply('accepted', 'Jeffrey Patey'),
-    "Chairside: you accepted Jeffrey Patey. They've been confirmed. Details are in the Chairside app.",
+    "Chairside: You're covered - Jeffrey Patey is confirmed. Details are in the Chairside app.",
   );
   assertEquals(
     clinicReplyReply('declined', null),
-    "Chairside: you declined the candidate. They've been notified.",
+    "Chairside: You declined the candidate. They've been notified.",
   );
   const outcomes = [
     'filled',

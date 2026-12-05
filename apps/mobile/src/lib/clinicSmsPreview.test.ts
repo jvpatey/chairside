@@ -19,7 +19,7 @@ describe('buildClinicCoverRequestSmsPreviewBody', () => {
         endTime: '17:00',
       }),
     ).toBe(
-      'Chairside: Jordan Lee requested your fill-in for Dec 4, 8 AM-5 PM. Reply YES 4821 to accept or NO 4821 to decline.',
+      'Chairside: Jordan Lee wants to cover Dec 4, 8 AM-5 PM. Reply YES 4821 to accept or NO 4821 to decline.',
     );
   });
 
@@ -31,7 +31,7 @@ describe('buildClinicCoverRequestSmsPreviewBody', () => {
         hoursTbd: true,
       }),
     ).toBe(
-      'Chairside: Alex requested your fill-in for Dec 4, hours to be discussed. Reply YES 4821 to accept or NO 4821 to decline.',
+      'Chairside: Alex wants to cover Dec 4, hours to be discussed. Reply YES 4821 to accept or NO 4821 to decline.',
     );
   });
 });
