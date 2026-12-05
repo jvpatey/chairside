@@ -1,7 +1,7 @@
 import type { FillInPricingState } from '@chairside/api';
 import { FILL_IN_PRICE_CAD } from '@chairside/config';
 
-/** Display label for one fill-in credit, e.g. "CA$7.99". */
+/** Display label for one fill-in credit, e.g. "CA$4.99". */
 export const FILL_IN_PRICE_LABEL = `CA$${FILL_IN_PRICE_CAD.toFixed(2)}`;
 
 type FillInPostingSnapshot = Pick<

@@ -142,11 +142,19 @@ export default function ClinicAccountProfileScreen() {
             iconBackgroundColor={colorWithAlpha(colors.info, 0.094)}
             onPress={() => router.push(CLINIC_PROFILE_NOTIFICATIONS)}
           />
+          <ProfileSettingsRow
+            icon="person-circle-outline"
+            title="Account"
+            subtitle={getAccountSubtitle(user?.email)}
+            onPress={() => router.push(CLINIC_PROFILE_ACCOUNT)}
+          />
           {isCompact ? (
             <ProfileSettingsRow
               icon="help-circle-outline"
               title="Support"
               subtitle={getSupportSubtitle()}
+              iconColor={colors.success}
+              iconBackgroundColor={colorWithAlpha(colors.success, 0.094)}
               onPress={() => router.push(CLINIC_PROFILE_SUPPORT)}
             />
           ) : null}
@@ -160,12 +168,6 @@ export default function ClinicAccountProfileScreen() {
               onPress={() => router.push(CLINIC_ADMIN)}
             />
           ) : null}
-          <ProfileSettingsRow
-            icon="person-circle-outline"
-            title="Account"
-            subtitle={getAccountSubtitle(user?.email)}
-            onPress={() => router.push(CLINIC_PROFILE_ACCOUNT)}
-          />
         </ProfileSettingsGroup>
       </View>
     </ProfileDetailScreen>

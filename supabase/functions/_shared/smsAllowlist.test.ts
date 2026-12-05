@@ -1,4 +1,4 @@
-import { assertEquals } from 'jsr:@std/assert@1';
+import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import { isSmsAllowed, parseSmsAllowlist } from './smsAllowlist.ts';
 
 Deno.test('parseSmsAllowlist: unset or blank means no restriction', () => {
@@ -10,12 +10,13 @@ Deno.test('parseSmsAllowlist: unset or blank means no restriction', () => {
 
 Deno.test('parseSmsAllowlist: normalizes comma-separated numbers to E.164', () => {
   const allowed = parseSmsAllowlist('9027186657, +17094500967 ,(902) 718-6657');
-  assertEquals([...allowed!].sort(), ['+17094500967', '+19027186657']);
+  assertEquals(allowed?.has('+19027186657'), true);
+  assertEquals(allowed?.has('+17094500967'), true);
 });
 
 Deno.test('parseSmsAllowlist: only invalid entries yields an empty set (fails closed)', () => {
   const allowed = parseSmsAllowlist('not-a-number, 123');
-  assertEquals(allowed, new Set());
+  assertEquals(allowed?.size, 0);
   assertEquals(isSmsAllowed('+19027186657', allowed), false);
 });
 

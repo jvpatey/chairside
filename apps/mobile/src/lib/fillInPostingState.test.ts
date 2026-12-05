@@ -41,20 +41,20 @@ describe('fillInNeedsPurchase', () => {
 describe('getFillInCostLine', () => {
   it('says the fill-in is free while free posts remain', () => {
     expect(
-      getFillInCostLine({ freeRemaining: 2, creditBalance: 0, canPublishFillIn: true }, 'CA$7.99'),
+      getFillInCostLine({ freeRemaining: 2, creditBalance: 0, canPublishFillIn: true }, 'CA$4.99'),
     ).toBe('This fill-in is free. 2 free fill-ins left.');
   });
 
   it('says one credit is used when free posts are gone', () => {
     expect(
-      getFillInCostLine({ freeRemaining: 0, creditBalance: 3, canPublishFillIn: true }, 'CA$7.99'),
+      getFillInCostLine({ freeRemaining: 0, creditBalance: 3, canPublishFillIn: true }, 'CA$4.99'),
     ).toBe('This fill-in uses 1 credit. 3 credits left.');
   });
 
   it('asks for a purchase when nothing is left', () => {
     expect(
-      getFillInCostLine({ freeRemaining: 0, creditBalance: 0, canPublishFillIn: false }, 'CA$7.99'),
-    ).toBe('No free fill-ins or credits left. Buy one for CA$7.99 to post.');
+      getFillInCostLine({ freeRemaining: 0, creditBalance: 0, canPublishFillIn: false }, 'CA$4.99'),
+    ).toBe('No free fill-ins or credits left. Buy one for CA$4.99 to post.');
   });
 });
 

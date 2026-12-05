@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { Modal, Pressable, Text, View } from 'react-native';
 
 import { OnboardingButton } from '@/components/onboarding/OnboardingButton';
-import { openClinicBillingModal } from '@/components/billing/ClinicBillingModal';
 import { useThemedStyles } from '@/theme';
 
 export type { ClinicUpgradeReason } from '@/components/billing/clinicUpgradePromptCopy';
@@ -82,13 +81,7 @@ export function ClinicUpgradePrompt({
                 onPress={primaryAction.onPress}
               />
             ) : (
-              <OnboardingButton
-                label="View pricing"
-                onPress={() => {
-                  onClose();
-                  openClinicBillingModal();
-                }}
-              />
+              <OnboardingButton label="Got it" onPress={onClose} />
             )}
             <Pressable style={styles.close} onPress={onClose}>
               <Text style={styles.closeText}>Not now</Text>

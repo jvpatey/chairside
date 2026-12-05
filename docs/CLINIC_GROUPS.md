@@ -21,7 +21,7 @@ When disabled, clinics stay on the single-location path (no Clinics / Team setti
 **Address screen**
 - **Single:** one address, saved on the practice profile (the DB mirrors it to the clinic’s only location). No add-another link; footnote points to Settings → Clinics for more clinics later.
 - **Group:** each clinic is a named location (**Clinic name** + address) created with `createClinicLocation`, with a list of saved clinics and **Save and add another clinic**. The group name is not reused as a location name. The DB trigger only auto-creates/renames locations for individual accounts, so group locations are managed entirely by the app.
-- Free group accounts include up to **2 clinics**; a 3rd opens the upgrade prompt and keeps the clinics already entered.
+- Locations are unlimited for launch (migration `143`); hiring features are unlocked. Fill-ins still use the per-location free allowance + credits.
 
 After signup, single-clinic owners with a complete profile see an **Add a clinic** nudge on the dashboard (dismissible with “Not now”, remembered on device). A single clinic that adds a second clinic is promoted to group before the insert (so the plan limit trigger counts the right family; rolled back if the insert is rejected). In **Settings → Clinics**, once there are 2+ clinics, if the first site still uses the original clinic name, a **Rename first clinic** prompt appears.
 
@@ -62,20 +62,16 @@ The hub has a **Fill-ins & billing** row for owners (free fill-ins left, credit 
 
 - **Owner** — the one login for a clinic or group, with full org access, billing, and locations.
 
-## Free group trial caps
-
-Free group accounts (plan `free` + `account_type=group`) can use up to **2 locations**. Hitting that cap shows an upgrade prompt toward Group Starter / Group Pro. Paid hiring tools (screening, CRM follow-ups, PDF export, Discover, general candidate messaging) stay locked on Free the same as individual Free clinics.
-
 ### Manager invitations (retired)
 
 Manager invitations are retired. Migration `145_retire_manager_invitations.sql` revokes pending invites and drops the invite RPCs. Existing invitation rows remain for history. No emails or push alerts are sent for invites, and the `clinic_invitations` database webhook should be removed in Supabase.
 
 ## Universal / App Links
 
-Installed apps should open invitation HTTPS links via:
+Installed apps should open HTTPS listing / decision links via:
 
-- iOS Associated Domains: `applinks:chairside.app`
-- Android verified intent filters for `/accept-invite` (retired; redirects home), `/f` (fill-in listings), and `/j` (job listings)
+- iOS Associated Domains: `applinks:chairsidedental.app` (primary), `applinks:chairside.app` (secondary)
+- Android verified intent filters for `/f` (fill-ins), `/j` (jobs), `/a` (applications / companion accept)
 
 Host from web static assets (served without SPA rewrite):
 
@@ -86,39 +82,19 @@ Host from web static assets (served without SPA rewrite):
 
 ## Billing
 
-Subscriptions and posting limits remain organization-scoped (owner / `clinic_id`). Only the owner login can purchase or restore.
+Billing is organization-scoped (owner / `clinic_id`). Only the owner login can buy fill-in credits.
 
-> **Interim — everything is unlimited.** Tiered plans are being reworked. Migration `143_unlimited_plans_interim.sql` redefines the limit helpers (`clinic_active_*_limit`, `clinic_max_locations`, `clinic_custom_screening_limit`) as unlimited and `clinic_can_use_feature` as unlocked for all clinics (except `priority_listing`, which stays a paid placement perk). Posting, location triggers, `get_clinic_billing_state` and the app all read through these helpers, so no app change is needed to re-enable limits — redefine them in the next migration. Migration `146_drop_manager_limits.sql` removes the manager limit helpers and the manager fields from billing state. The matrices below describe the previous behaviour.
+**There is no subscription.** Migration `143_unlimited_plans_interim.sql` unlocks posting limits and hiring features for all clinics (except `priority_listing`, which stays a placement perk). Migration `146_drop_manager_limits.sql` removes manager limit helpers. Fill-in monetization is pay-per-post:
 
-### Plan families
-
-Chairside has two product lines:
-
-| Family | Plans | Best for |
-| ------ | ----- | -------- |
-| **Clinic** | Free, Starter, Pro | Single-location clinics |
-| **Group** | Free trial, Group Starter, Group Pro | Multi-location orgs and DSOs |
-
-**Free group trial:** up to 2 locations, 1 active role + 1 fill-in org-wide. Same hiring-tool gates as individual Free.
-
-**Clinic Starter / Pro on a group account** unlock hiring tools (screening, CRM, outreach, etc.) but **do not** increase the location limit. For more sites, upgrade to **Group Starter** or **Group Pro**.
-
-**Clinic Pro ≠ multi-location.** A single-location Pro subscriber who adds a second location must move to a Group plan (Free trial or paid).
-
-### Group plan caps (paid)
-
-| Plan | Locations | Active roles / fill-ins |
-| ---- | --------- | ----------------------- |
-| Group Starter | 5 | 5 / 5 org-wide |
-| Group Pro | Unlimited | Unlimited org-wide |
-
-Group Pro also includes priority listing, hiring insights (with per-location breakdown), bulk fill-in outreach, and unlimited custom screening.
+- Each clinic (or each location in a group) gets a free fill-in allowance (`FILL_IN_FREE_POSTS_PER_CLINIC`)
+- After that, each live fill-in spends one credit (`fill_in_credit_single`, CA$4.99)
+- Draft fill-ins do not spend a credit
 
 ### Purchasing
 
-- Owners buy fill-in credits from **Profile → Fill-ins & billing**, or from the upgrade prompt when a fill-in is blocked.
+- Owners buy fill-in credits from **Profile → Fill-ins & billing**, or from the prompt when a fill-in is blocked.
 - iOS: App Store IAP via RevenueCat. Web: Stripe via RevenueCat Web Billing.
-- Product IDs and entitlements: see [WEB_BILLING.md](./WEB_BILLING.md).
+- Product ID and webhook grant path: see [WEB_BILLING.md](./WEB_BILLING.md).
 
 ## Schema
 

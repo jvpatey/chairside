@@ -137,7 +137,7 @@ export function buildFillInSms(input: {
   isUpdate?: boolean;
   /** When set, include "Reply YES {code} to request." */
   replyCode?: string | null;
-  /** Public listing URL (e.g. https://chairside.app/f/{id}). Kept alongside replyCode when both set. */
+  /** Public listing URL (e.g. https://chairsidedental.app/f/{id}). Kept alongside replyCode when both set. */
   listingUrl?: string | null;
   /**
    * CTA verb when listingUrl is set without a reply code. Default "Apply".

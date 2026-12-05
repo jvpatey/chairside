@@ -11,6 +11,9 @@ import {
 } from '@/components/billing/ClinicUpgradePrompt';
 import { useClinicBilling } from '@/contexts/ClinicBillingContext';
 
+/** Plan-gated upsells are retired — only fill-in credit purchase remains. */
+const noop = () => {};
+
 export function useClinicUpgradePrompt() {
   const {
     billing,
@@ -33,56 +36,25 @@ export function useClinicUpgradePrompt() {
 
   const showPublishUpgrade = useCallback(
     (publishType: 'role' | 'fill-in' = 'role', options?: { onPurchased?: () => void }) => {
+      // Roles are free and unlimited; only fill-in credits prompt a purchase.
+      if (publishType !== 'fill-in') return;
       onPurchasedRef.current = options?.onPurchased ?? null;
-      setReason(publishType === 'fill-in' ? 'publish_fill_in' : 'publish_role');
+      setReason('publish_fill_in');
     },
     [],
   );
-  const showOutreachUpgrade = useCallback(() => setReason('outreach'), []);
-  const showSmsUpgrade = useCallback(() => setReason('sms'), []);
-  const showScreeningUpgrade = useCallback(() => setReason('screening'), []);
-  const showScreeningCapUpgrade = useCallback(() => setReason('screening_cap'), []);
-  const showHiringInsightsUpgrade = useCallback(() => setReason('hiring_insights'), []);
-  const showBulkOutreachUpgrade = useCallback(() => setReason('bulk_outreach'), []);
-  const showCrmUpgrade = useCallback(() => setReason('crm'), []);
-  const showPdfExportUpgrade = useCallback(() => setReason('pdf_export'), []);
-  const showGeneralMessagingUpgrade = useCallback(() => setReason('general_messaging'), []);
-  const showAddLocationUpgrade = useCallback(() => setReason('add_location'), []);
 
   const handleBillingError = useCallback((error: unknown): boolean => {
     const message = getErrorMessage(error, '');
     if (!message || !isClinicBillingLimitError(message)) return false;
 
     const normalized = message.toLowerCase();
-    if (normalized.includes('sms fill-in alerts')) {
-      setReason('sms');
-    } else if (normalized.includes('fill-in outreach')) {
-      setReason('outreach');
-    } else if (normalized.includes('custom screening question limit')) {
-      setReason('screening_cap');
-    } else if (normalized.includes('screening')) {
-      setReason('screening');
-    } else if (normalized.includes('hiring insights')) {
-      setReason('hiring_insights');
-    } else if (normalized.includes('bulk fill-in outreach')) {
-      setReason('bulk_outreach');
-    } else if (normalized.includes('crm') || normalized.includes('follow-up')) {
-      setReason('crm');
-    } else if (normalized.includes('pdf')) {
-      setReason('pdf_export');
-    } else if (
-      normalized.includes('general candidate messaging') ||
-      normalized.includes('open inquiries require')
-    ) {
-      setReason('general_messaging');
-    } else if (normalized.includes('location limit')) {
-      setReason('add_location');
-    } else if (normalized.includes('fill-in limit') || normalized.includes('no fill-in credits left')) {
+    if (normalized.includes('fill-in limit') || normalized.includes('no fill-in credits left')) {
       setReason('publish_fill_in');
-    } else {
-      setReason('publish_role');
+      return true;
     }
-    return true;
+    // Other former plan gates are unlocked — surface the server message instead of a subscribe CTA.
+    return false;
   }, []);
 
   /**
@@ -130,7 +102,12 @@ export function useClinicUpgradePrompt() {
               });
           },
         }
-      : undefined;
+      : reason === 'publish_fill_in'
+        ? {
+            label: 'Got it',
+            onPress: closeUpgradePrompt,
+          }
+        : undefined;
 
   const upgradePrompt = (
     <ClinicUpgradePrompt
@@ -151,16 +128,16 @@ export function useClinicUpgradePrompt() {
     upgradePrompt,
     closeUpgradePrompt,
     showPublishUpgrade,
-    showOutreachUpgrade,
-    showSmsUpgrade,
-    showScreeningUpgrade,
-    showScreeningCapUpgrade,
-    showHiringInsightsUpgrade,
-    showBulkOutreachUpgrade,
-    showCrmUpgrade,
-    showPdfExportUpgrade,
-    showGeneralMessagingUpgrade,
-    showAddLocationUpgrade,
+    showOutreachUpgrade: noop,
+    showSmsUpgrade: noop,
+    showScreeningUpgrade: noop,
+    showScreeningCapUpgrade: noop,
+    showHiringInsightsUpgrade: noop,
+    showBulkOutreachUpgrade: noop,
+    showCrmUpgrade: noop,
+    showPdfExportUpgrade: noop,
+    showGeneralMessagingUpgrade: noop,
+    showAddLocationUpgrade: noop,
     handleBillingError,
     fillInCreditPackage,
     buyFillInCredit,

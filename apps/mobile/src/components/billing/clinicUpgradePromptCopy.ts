@@ -24,25 +24,14 @@ function paidPlanLabel(planFamily: ClinicPlanFamily): string {
 }
 
 export function getClinicPublishLimitMessage(
-  plan: ClinicPlan,
+  _plan: ClinicPlan,
   publishType: 'role' | 'fill-in' = 'role',
 ): string {
-  const postingLabel = publishType === 'fill-in' ? 'fill-in' : 'role';
-  const postingLabelPlural = publishType === 'fill-in' ? 'fill-ins' : 'roles';
-
-  if (plan === 'free') {
-    return `Your free plan includes 1 active ${postingLabel}. Upgrade to publish more ${postingLabelPlural}.`;
+  if (publishType === 'fill-in') {
+    return getFillInPerPostMessage();
   }
 
-  if (plan === 'starter') {
-    return `Your Starter plan includes 5 active ${postingLabelPlural}. Upgrade to Pro for unlimited posting.`;
-  }
-
-  if (plan === 'group_starter') {
-    return `Your Group Starter plan includes 5 active ${postingLabelPlural} across your group. Upgrade to Group Pro for unlimited posting.`;
-  }
-
-  return 'Upgrade your plan for unlimited active roles and fill-ins.';
+  return 'Permanent roles are free with no posting limit.';
 }
 
 /** Per-post fill-in pricing copy (free allowance, then a paid credit per fill-in). */
@@ -146,7 +135,7 @@ export function getClinicUpgradePromptTitle(reason: ClinicUpgradeReason): string
     case 'publish_fill_in':
       return 'Buy a fill-in to publish';
     case 'publish_role':
-      return 'Upgrade to publish more';
+      return 'Roles are free';
   }
 }
 

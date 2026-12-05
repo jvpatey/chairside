@@ -10,18 +10,18 @@ pnpm export:web
 
 Output is written to `apps/mobile/dist`.
 
-Public legal pages (`/privacy`, `/support`, `/terms`) are included in the export and should be deployed before App Store submission. Set `EXPO_PUBLIC_WEB_BASE_URL` in hosting env vars to your production origin.
+Public legal pages (`/privacy`, `/support`, `/terms`) are included in the export and should be deployed before App Store submission. Set `EXPO_PUBLIC_WEB_BASE_URL=https://chairsidedental.app` in hosting env vars.
 
-For web clinic subscriptions, also set `EXPO_PUBLIC_REVENUECAT_WEB_API_KEY` at build time. See [WEB_BILLING.md](./WEB_BILLING.md).
+For web fill-in credit checkout, also set `EXPO_PUBLIC_REVENUECAT_WEB_API_KEY` at build time. See [WEB_BILLING.md](./WEB_BILLING.md).
 
 ## Supabase redirect URLs
 
 Add these under **Authentication → URL Configuration → Redirect URLs**:
 
 - `http://localhost:8081/auth/callback` (local dev)
-- `https://<your-production-domain>/auth/callback`
+- `https://chairsidedental.app/auth/callback`
 
-Set **Site URL** to your production web origin when deploying.
+Set **Site URL** to `https://chairsidedental.app` when deploying.
 
 ## Hosting
 

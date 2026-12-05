@@ -13,7 +13,7 @@ Record build number, date, and tester name when signing off.
 ## Authentication
 
 - [ ] Email sign-up sends a Pingram confirmation from the verified domain (not Supabase’s default sender)
-- [ ] Confirmation link opens `https://chairside.app/auth/callback` and finishes setup
+- [ ] Confirmation link opens `https://chairsidedental.app/auth/callback` and finishes setup
 - [ ] Retrying Create account while unconfirmed shows check-email / Resend, not a profiles RLS error
 - [ ] Email sign-in works
 - [ ] Forgot password email opens app → reset password screen

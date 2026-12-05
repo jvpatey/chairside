@@ -2,7 +2,7 @@
 
 **Canadian dental hiring — permanent roles and same-day fill-ins.**
 
-Clinics post roles and shifts, review applications with explainable match scores, message candidates, and run outreach. Professionals build an application kit, browse nearby work, and stay free. Built as a mobile-first Expo app with a shared web surface on [chairside.app](https://chairsidedental.app).
+Clinics post roles and shifts, review applications with explainable match scores, message candidates, and run outreach. Professionals build an application kit, browse nearby work, and stay free. Built as a mobile-first Expo app with a shared web surface on [chairsidedental.app](https://chairsidedental.app).
 
 ---
 
@@ -11,9 +11,9 @@ Clinics post roles and shifts, review applications with explainable match scores
 | | Clinics | Professionals |
 | --- | --- | --- |
 | **Core** | Post roles & fill-ins, applications pipeline, calendar, messaging | Browse & apply, application kit, match scores, fill-in availability |
-| **Plans** | Free / Starter / Pro (RevenueCat — iOS + web) | Always free |
-| **Orgs** | Individual clinics or multi-location **groups** with managers | — |
-| **Extras** | Screening, interviews, CRM notes, discover, priority listing (Pro) | Saved posts, interview responses, in-app PDF kit |
+| **Billing** | Roles free; fill-ins = free allowance then CA$4.99 credits (RevenueCat) | Always free |
+| **Orgs** | Individual clinics or multi-location **groups** | — |
+| **Extras** | Screening, interviews, CRM notes, discover, SMS fill-in alerts | Saved posts, interview responses, in-app PDF kit |
 
 ---
 
@@ -72,7 +72,7 @@ Create `apps/mobile/.env` (template: [`apps/mobile/.env.example`](apps/mobile/.e
 | `EXPO_PUBLIC_SUPABASE_URL` | Yes | Supabase project URL |
 | `EXPO_PUBLIC_SUPABASE_ANON_KEY` | Yes | Anon / publishable key |
 | `EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN` | Yes | Address autocomplete / maps |
-| `EXPO_PUBLIC_WEB_BASE_URL` | Prod | Legal / invite links (e.g. `https://chairside.app`) |
+| `EXPO_PUBLIC_WEB_BASE_URL` | Prod | Legal / listing links (`https://chairsidedental.app`) |
 | `EXPO_PUBLIC_REVENUECAT_IOS_API_KEY` | Billing | iOS SDK key |
 | `EXPO_PUBLIC_REVENUECAT_WEB_API_KEY` | Billing | Web Billing public key (`rcb_…`) |
 | `EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY` | Optional | Android SDK key when enabled |
@@ -87,9 +87,9 @@ Local `.env` is **not** uploaded to EAS — set the same `EXPO_PUBLIC_*` keys fo
 
 ## Database migrations
 
-Apply every file in [`supabase/migrations/`](supabase/migrations/) **in numeric order** (`001` → `100`). Use the Supabase SQL editor or your linked-project migration workflow. If the database already has early migrations, apply only what’s missing.
+Apply every file in [`supabase/migrations/`](supabase/migrations/) **in numeric order** through the latest (`001` → `159`+). Use the Supabase SQL editor or your linked-project migration workflow. If the database already has early migrations, apply only what’s missing.
 
-Schema covers profiles & RLS, clinic / worker profiles, jobs & fill-ins, applications & screening, match tiers, application kits, storage buckets, notifications, interviews, messaging, fill-in outreach & confirmation, clinic CRM, saved posts, practice doctors, account deletion retention, **clinic subscriptions / billing**, marketplace discover, and **clinic organizations** (groups, locations, managers, org messaging, member profiles).
+Schema covers profiles & RLS, clinic / worker profiles, jobs & fill-ins, applications & screening, match tiers, application kits, storage buckets, notifications, interviews, messaging, fill-in outreach & confirmation, clinic CRM, saved posts, practice doctors, account deletion retention, **fill-in credits / billing**, marketplace discover, and **clinic organizations** (groups, locations, org messaging, member profiles).
 
 ---
 
@@ -101,8 +101,8 @@ Supabase Auth with deep links into the app (`chairside://auth/callback`).
 
 | Setting | Value |
 | --- | --- |
-| Site URL | `chairside://auth/callback` (not `localhost` — required for TestFlight) |
-| Redirect URLs | `chairside://**`, `exp://**` (Expo Go) |
+| Site URL | `https://chairsidedental.app` |
+| Redirect URLs | `https://chairsidedental.app/**`, `chairside://**`, `exp://**` (Expo Go) |
 
 | Method | Expo Go | Dev / TestFlight build |
 | --- | --- | --- |
@@ -148,19 +148,24 @@ Deploy from the project root. Use `--use-api` if local Docker bundling isn’t a
 | --- | --- |
 | `delete-account` | Profile → delete account; retains counterpart history, scrubs PII, clears storage |
 | `notify` | In-app (`user_notifications`) + Expo push + Pingram SMS/email |
-| `revenuecat-sync` | Pull entitlements into `clinic_subscriptions` after purchase |
-| `revenuecat-webhook` | RevenueCat → Supabase subscription source of truth |
+| `revenuecat-sync` | Pull billing state after purchase |
+| `revenuecat-webhook` | RevenueCat → fill-in credit grants (+ legacy subscription sync) |
 | `support-contact` | In-app support form delivery |
+| `pingram-sms-inbound` | YES / STOP / START SMS replies |
+| `send-auth-sms` / `reclaim-auth-phone` | Auth SMS OTP helpers |
 
 ```bash
 supabase functions deploy delete-account --use-api
 supabase functions deploy notify --no-verify-jwt --use-api
 supabase functions deploy revenuecat-sync --use-api
-supabase functions deploy revenuecat-webhook --use-api
-supabase functions deploy support-contact --use-api
+supabase functions deploy revenuecat-webhook --no-verify-jwt --use-api
+supabase functions deploy support-contact --no-verify-jwt --use-api
+supabase functions deploy pingram-sms-inbound --no-verify-jwt --use-api
+supabase functions deploy send-auth-sms --no-verify-jwt --use-api
+supabase functions deploy reclaim-auth-phone --use-api
 ```
 
-Typical secrets: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (often auto-set when linked), plus `PINGRAM_API_KEY`, `NOTIFY_WEBHOOK_SECRET`, `REVENUECAT_SECRET_API_KEY`, `REVENUECAT_WEBHOOK_SECRET`.
+Typical secrets: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (often auto-set when linked), plus `PINGRAM_API_KEY`, `PINGRAM_WEBHOOK_SECRET`, `NOTIFY_WEBHOOK_SECRET`, `REVENUECAT_SECRET_API_KEY`, `REVENUECAT_WEBHOOK_SECRET`, `APP_WEB_BASE_URL`, `SMS_REPLY_ENABLED=true`. Unset `PUSH_DISABLED` for launch.
 
 - Notifications: [docs/NOTIFICATIONS.md](docs/NOTIFICATIONS.md)
 - Web billing: [docs/WEB_BILLING.md](docs/WEB_BILLING.md)
@@ -182,8 +187,8 @@ chairside/
 │   ├── config/               # Roles, screening, billing plan config
 │   └── ui/                   # Shared UI stubs
 ├── supabase/
-│   ├── migrations/           # Postgres schema + RLS (001–100)
-│   └── functions/            # delete-account, notify, revenuecat-*, support-contact
+│   ├── migrations/           # Postgres schema + RLS (001–159+)
+│   └── functions/            # delete-account, notify, revenuecat-*, support-contact, SMS auth
 ├── docs/                     # Runbooks (release, push, web, billing, groups)
 └── scripts/                  # Pingram / notify / release helpers
 ```
@@ -196,7 +201,7 @@ chairside/
 pnpm export:web
 ```
 
-Host `apps/mobile/dist` on Vercel / Netlify / Cloudflare. Configure Supabase auth redirects for the web origin — see [docs/WEB_DEPLOY.md](docs/WEB_DEPLOY.md). Clinic subscriptions on web: [docs/WEB_BILLING.md](docs/WEB_BILLING.md).
+Host `apps/mobile/dist` on Vercel / Netlify / Cloudflare. Configure Supabase auth redirects for `https://chairsidedental.app` — see [docs/WEB_DEPLOY.md](docs/WEB_DEPLOY.md). Fill-in credits on web: [docs/WEB_BILLING.md](docs/WEB_BILLING.md).
 
 ---
 
@@ -224,10 +229,10 @@ Host `apps/mobile/dist` on Vercel / Netlify / Cloudflare. Configure Supabase aut
 | Push banners | No | Yes |
 | View resume in-app | Share only | PDF viewer |
 | Sign in with Apple | No | Yes |
-| Clinic billing (RevenueCat) | Limited / store-dependent | Full native + web paths |
+| Fill-in credits (RevenueCat) | Limited / store-dependent | Full native + web paths |
 
 ---
 
 <p align="center">
-  <sub>Built for Canadian dental teams · <a href="https://chairside.app">chairside.app</a></sub>
+  <sub>Built for Canadian dental teams · <a href="https://chairsidedental.app">chairsidedental.app</a></sub>
 </p>

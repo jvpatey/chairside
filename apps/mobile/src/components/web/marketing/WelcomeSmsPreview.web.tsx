@@ -9,7 +9,7 @@ import { fontSemibold, useThemedStyles } from '@/theme';
  */
 const OFFER = 'Chairside: New fill-in at Dental Clinic for Today, 9 AM-5 PM.';
 const REPLY_CODE = '4821';
-const DETAILS = 'Details: chairside.app/f/demo';
+const DETAILS = 'Details: chairsidedental.app/f/demo';
 
 type WelcomeSmsPreviewProps = {
   /** Larger type for the welcome hero. */

@@ -1693,7 +1693,7 @@ async function handleShiftPostLive(
   );
 
   // Cost monitoring: estimated billed SMS segments for this post, by role and location.
-  // Pingram bills per segment, so this is the number to watch against the CA$7.99 price.
+  // Pingram bills per segment, so this is the number to watch against the CA$4.99 price.
   if (clinicSmsAllowed) {
     const segmentsPerSms = smsSegmentCount(
       buildFillInSms({ ...fillInCopyInput, replyCode: null }),

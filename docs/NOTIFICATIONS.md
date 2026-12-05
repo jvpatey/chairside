@@ -50,11 +50,11 @@ SMS send/reply funnels are also captured in PostHog (`sms_sent`, `sms_reply_yes`
 
 Fill-in texts include a short HTTPS link to a **public listing companion page** that does not require login (opens in-app via universal links when installed):
 
-- Clinic-owned with replies on: `Reply YES 4821 to request. Details: https://chairside.app/f/{shiftId}?src=sms`
-- Clinic-owned with replies off: `Apply: https://chairside.app/f/{shiftId}` — preview + **Sign in to request cover**
-- Sourced: `Details: https://chairside.app/f/{shiftId}` — preview + Call / Email / Open listing (no login; never gets YES codes)
-- Clinic Companion Accept: `https://chairside.app/a/{applicationId}?t={token}&src=sms` — Accept/Decline without login ([`142_fill_in_decision_tokens.sql`](../supabase/migrations/142_fill_in_decision_tokens.sql))
-- Application deep link (no token): `https://chairside.app/a/{applicationId}` — signed-in clinic/worker routes into the same detail screens used in-app
+- Clinic-owned with replies on: `Reply YES 4821 to request. Details: https://chairsidedental.app/f/{shiftId}?src=sms`
+- Clinic-owned with replies off: `Apply: https://chairsidedental.app/f/{shiftId}` — preview + **Sign in to request cover**
+- Sourced: `Details: https://chairsidedental.app/f/{shiftId}` — preview + Call / Email / Open listing (no login; never gets YES codes)
+- Clinic Companion Accept: `https://chairsidedental.app/a/{applicationId}?t={token}&src=sms` — Accept/Decline without login ([`142_fill_in_decision_tokens.sql`](../supabase/migrations/142_fill_in_decision_tokens.sql))
+- Application deep link (no token): `https://chairsidedental.app/a/{applicationId}` — signed-in clinic/worker routes into the same detail screens used in-app
 
 Permanent jobs use the same public preview at `/j/{id}` (push/in-app awareness; no SMS handshake). Live-only safe fields come from the `get_public_listing` RPC ([`136_public_listing.sql`](../supabase/migrations/136_public_listing.sql)). Universal links for `/f/*`, `/j/*`, and `/a/*` are registered in AASA + Android intent filters. Base URL comes from `APP_WEB_BASE_URL` / `EXPO_PUBLIC_WEB_BASE_URL` (fallback `https://chairsidedental.app`).
 
@@ -107,29 +107,17 @@ export NOTIFY_WEBHOOK_SECRET='...'  # from Supabase Edge Function secrets
 ./scripts/test-fill-in-notify.sh [shift_id] [clinic_id] [role_type] [shift_date]
 ```
 
-### Temporary SMS test allowlist (`SMS_TEST_ALLOWLIST`)
+### Launch flags (SMS + push)
 
-To test the real flow on production without texting real people, set the edge secret `SMS_TEST_ALLOWLIST` to a comma-separated list of numbers. While it is set:
-
-- `notify` (fill-in posts, outreach, cover-request texts to clinics, application status texts) and the inbound reply function (`pingram-sms-inbound`) only send SMS to listed numbers. Other texts are skipped with a log line.
-- In-app and Expo push alerts still go to everyone, as before.
-- Skipped texts are recorded as handled in `notification_dispatch_log`, so they are not retried later.
-- Sign-in / sign-up OTP texts (`send-auth-sms`) are **not** affected.
-- If the value is set but contains no valid numbers, nothing is texted (fails closed).
-
-Logic lives in [`_shared/smsAllowlist.ts`](../supabase/functions/_shared/smsAllowlist.ts) (tests: `_shared/smsAllowlist.test.ts`).
+Production should send SMS and push to all eligible users:
 
 ```bash
-# Turn on (E.164 numbers)
-supabase secrets set SMS_TEST_ALLOWLIST=+19027186657,+17094500967
-supabase functions deploy notify --no-verify-jwt --use-api
-supabase functions deploy pingram-sms-inbound --no-verify-jwt --use-api
-
-# Turn off: restores normal SMS to everyone
-supabase secrets unset SMS_TEST_ALLOWLIST
-supabase functions deploy notify --no-verify-jwt --use-api
-supabase functions deploy pingram-sms-inbound --no-verify-jwt --use-api
+supabase secrets set SMS_REPLY_ENABLED=true
+supabase secrets unset SMS_TEST_ALLOWLIST   # legacy secret; allowlist code removed
+supabase secrets unset PUSH_DISABLED       # emergency Expo push kill switch — must not be "true"
 ```
+
+`PUSH_DISABLED=true` still pauses Expo push in `notify` if you need an emergency stop. Do not leave it set for launch.
 
 ## Supabase
 

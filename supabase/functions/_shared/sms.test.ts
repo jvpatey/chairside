@@ -139,7 +139,7 @@ Deno.test('fill-in SMS with a reply code swaps the call to action and still fits
 });
 
 Deno.test('fill-in SMS ships YES reply and Details link together', () => {
-  const listingUrl = 'https://chairside.app/f/11111111-2222-3333-4444-555555555555?src=sms';
+  const listingUrl = 'https://chairsidedental.app/f/11111111-2222-3333-4444-555555555555?src=sms';
   const sms = buildFillInSms({
     clinicName: 'Bayview Dental',
     locationLabel: 'Halifax, NS',
@@ -159,7 +159,7 @@ Deno.test('fill-in SMS ships YES reply and Details link together', () => {
 });
 
 Deno.test('fill-in SMS with listing URL uses Apply CTA and may use two segments', () => {
-  const listingUrl = 'https://chairside.app/f/11111111-2222-3333-4444-555555555555';
+  const listingUrl = 'https://chairsidedental.app/f/11111111-2222-3333-4444-555555555555';
   const sms = buildFillInSms({
     clinicName: 'Bayview Dental',
     locationLabel: 'Halifax, NS',
@@ -177,7 +177,7 @@ Deno.test('fill-in SMS with listing URL uses Apply CTA and may use two segments'
 });
 
 Deno.test('fill-in SMS with listing URL uses Details CTA for sourced listings', () => {
-  const listingUrl = 'https://chairside.app/f/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+  const listingUrl = 'https://chairsidedental.app/f/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
   const sms = buildFillInSms({
     clinicName: 'Coastal Hygienists',
     locationLabel: 'Halifax, NS',
@@ -212,7 +212,7 @@ Deno.test('fill-in SMS with a production-length link stays one segment for short
 });
 
 Deno.test('fill-in SMS keeps listing URL when reply code is also set', () => {
-  const listingUrl = 'https://chairside.app/f/11111111-2222-3333-4444-555555555555';
+  const listingUrl = 'https://chairsidedental.app/f/11111111-2222-3333-4444-555555555555';
   const sms = buildFillInSms({
     clinicName: 'Bayview Dental',
     locationLabel: 'Halifax, NS',
@@ -232,7 +232,7 @@ Deno.test('fill-in SMS handles missing shift date as schedule TBD', () => {
     clinicName: 'Bayview Dental',
     locationLabel: 'Halifax, NS',
     shiftDate: null,
-    listingUrl: 'https://chairside.app/f/11111111-2222-3333-4444-555555555555',
+    listingUrl: 'https://chairsidedental.app/f/11111111-2222-3333-4444-555555555555',
     listingCta: 'Details',
   });
   assertStringIncludes(sms, 'for schedule TBD.');
@@ -265,11 +265,11 @@ Deno.test('clinic cover-request SMS includes Accept or decline CTA', () => {
     startTime: '08:00',
     endTime: '16:00',
     decisionUrl:
-      'https://chairside.app/a/11111111-2222-3333-4444-555555555555?src=sms&t=abc123',
+      'https://chairsidedental.app/a/11111111-2222-3333-4444-555555555555?src=sms&t=abc123',
   });
   assertStringIncludes(sms, 'Alex Chen wants to cover');
   assertStringIncludes(sms, 'Accept or decline:');
-  assertStringIncludes(sms, 'chairside.app/a/');
+  assertStringIncludes(sms, 'chairsidedental.app/a/');
   assert(gsmLength(sms) <= SMS_TWO_SEGMENT_LIMIT);
   assert(isGsmOnly(sms));
 });
@@ -281,7 +281,7 @@ Deno.test('fill-in decision SMS covers accepted, declined, and filled', () => {
     shiftDate: '2026-09-27',
     startTime: '08:00',
     endTime: '16:00',
-    detailsUrl: 'https://chairside.app/a/11111111-2222-3333-4444-555555555555?src=sms',
+    detailsUrl: 'https://chairsidedental.app/a/11111111-2222-3333-4444-555555555555?src=sms',
   });
   assertStringIncludes(accepted, "You're in for");
   assertStringIncludes(accepted, 'Details:');
@@ -317,10 +317,10 @@ Deno.test('clinic cover-request SMS carries the reply code and still links', () 
     endTime: '16:00',
     replyCode: '4821',
     decisionUrl:
-      'https://chairside.app/a/11111111-2222-3333-4444-555555555555?src=sms&t=abc123',
+      'https://chairsidedental.app/a/11111111-2222-3333-4444-555555555555?src=sms&t=abc123',
   });
   assertStringIncludes(sms, 'Reply YES 4821 to accept or NO 4821 to decline.');
-  assertStringIncludes(sms, 'Or tap: https://chairside.app/a/');
+  assertStringIncludes(sms, 'Or tap: https://chairsidedental.app/a/');
   assert(gsmLength(sms) <= SMS_TWO_SEGMENT_LIMIT);
   assert(isGsmOnly(sms));
 });
@@ -334,7 +334,7 @@ Deno.test('clinic cover-request SMS drops the link before the reply instructions
     endTime: '16:00',
     replyCode: '0042',
     decisionUrl:
-      'https://chairside.app/a/11111111-2222-3333-4444-555555555555?src=sms&t=abc123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+      'https://chairsidedental.app/a/11111111-2222-3333-4444-555555555555?src=sms&t=abc123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
   });
   assertStringIncludes(sms, 'Reply YES 0042 to accept or NO 0042 to decline.');
   assert(gsmLength(sms) <= SMS_TWO_SEGMENT_LIMIT);
@@ -343,13 +343,13 @@ Deno.test('clinic cover-request SMS drops the link before the reply instructions
 Deno.test('clinic cover-request SMS without a reply code keeps the link-only copy', () => {
   const sms = buildClinicCoverRequestSms({
     workerName: 'Alex Chen',
-    decisionUrl: 'https://chairside.app/a/11111111-2222-3333-4444-555555555555?src=sms&t=abc123',
+    decisionUrl: 'https://chairsidedental.app/a/11111111-2222-3333-4444-555555555555?src=sms&t=abc123',
   });
   assertStringIncludes(sms, 'Accept or decline:');
 });
 
 Deno.test('fill-in decision SMS supports cancelled and removed with reason', () => {
-  const url = 'https://chairside.app/a/11111111-2222-3333-4444-555555555555?src=sms';
+  const url = 'https://chairsidedental.app/a/11111111-2222-3333-4444-555555555555?src=sms';
   const cancelled = buildFillInDecisionSms({
     outcome: 'cancelled',
     clinicName: 'Bayview Dental',
@@ -383,7 +383,7 @@ Deno.test('fill-in decision SMS supports cancelled and removed with reason', () 
 });
 
 Deno.test('clinic fill-in cancelled SMS includes worker, schedule, reason, and reopened copy', () => {
-  const url = 'https://chairside.app/a/11111111-2222-3333-4444-555555555555?src=sms';
+  const url = 'https://chairsidedental.app/a/11111111-2222-3333-4444-555555555555?src=sms';
   const withReason = buildClinicFillInCancelledSms({
     workerName: 'Alex Chen',
     shiftDate: '2026-09-27',
