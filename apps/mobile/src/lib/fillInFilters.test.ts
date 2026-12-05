@@ -63,17 +63,54 @@ describe('partitionWorkerShiftApplications', () => {
       id: 'app-applied',
       status: 'applied',
       shift_date: '2099-01-15',
+      post_status: 'live',
     });
     const hired = makeApplication({
       id: 'app-hired',
       status: 'hired',
       shift_date: '2099-01-16',
+      post_status: 'filled',
     });
 
     const result = partitionWorkerShiftApplications([applied, hired]);
 
     expect(result.upcomingInProgress.map((row) => row.id)).toEqual(['app-applied']);
     expect(result.upcomingConfirmed.map((row) => row.id)).toEqual(['app-hired']);
+  });
+
+  it('drops cover requests when the fill-in is filled, closed, or deleted', () => {
+    const filled = makeApplication({
+      id: 'app-filled',
+      status: 'applied',
+      shift_date: '2099-01-15',
+      post_status: 'filled',
+      shift_post_id: 'shift-filled',
+    });
+    const closed = makeApplication({
+      id: 'app-closed',
+      status: 'applied',
+      shift_date: '2099-01-16',
+      post_status: 'closed',
+      shift_post_id: 'shift-closed',
+    });
+    const deleted = makeApplication({
+      id: 'app-deleted',
+      status: 'applied',
+      shift_date: '2099-01-17',
+      post_status: null,
+      shift_post_id: null,
+    });
+    const live = makeApplication({
+      id: 'app-live',
+      status: 'applied',
+      shift_date: '2099-01-18',
+      post_status: 'live',
+      shift_post_id: 'shift-live',
+    });
+
+    const result = partitionWorkerShiftApplications([filled, closed, deleted, live]);
+
+    expect(result.upcomingInProgress.map((row) => row.id)).toEqual(['app-live']);
   });
 });
 
@@ -191,8 +228,31 @@ describe('resolveWorkerFillInsTabMode', () => {
         status: 'applied',
         shift_date: '2099-01-15',
         status_closed_by: null,
+        post_status: 'live',
+        shift_post_id: 'shift-1',
       }),
     ).toBe('pending');
+  });
+
+  it('maps closed or deleted cover requests to history', () => {
+    expect(
+      resolveWorkerFillInsTabMode({
+        status: 'applied',
+        shift_date: '2099-01-15',
+        status_closed_by: null,
+        post_status: 'closed',
+        shift_post_id: 'shift-1',
+      }),
+    ).toBe('history');
+    expect(
+      resolveWorkerFillInsTabMode({
+        status: 'applied',
+        shift_date: '2099-01-15',
+        status_closed_by: null,
+        post_status: null,
+        shift_post_id: null,
+      }),
+    ).toBe('history');
   });
 });
 

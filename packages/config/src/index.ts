@@ -114,6 +114,7 @@ export {
   hasPendingInterviewProposal,
   isActiveApplicationStatus,
   isWorkerJobApplicationPipelineActive,
+  isWorkerFillInCoverRequestActive,
   isAwaitingApplicationKit,
   isScreeningStageStatus,
   isTerminalApplicationStatus,

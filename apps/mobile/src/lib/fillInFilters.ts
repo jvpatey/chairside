@@ -1,4 +1,5 @@
 import type { ShiftPost, WorkerApplication } from '@chairside/api';
+import { isWorkerFillInCoverRequestActive } from '@chairside/config';
 
 import { parseISODate, startOfDay, todayISO } from '@/lib/dates';
 import type { RoleTypeFilter, ShiftDateFilter, ShiftStatusFilter } from '@/lib/postingFilters';
@@ -59,7 +60,10 @@ export function isExpiredLiveShift(shift: Pick<ShiftPost, 'status' | 'shift_date
 /** Which fill-ins inbox tab should stay selected for a given shift application. */
 export function resolveWorkerFillInsTabMode(
   application:
-    | Pick<WorkerApplication, 'status' | 'shift_date' | 'status_closed_by'>
+    | Pick<
+        WorkerApplication,
+        'status' | 'shift_date' | 'status_closed_by' | 'post_status' | 'shift_post_id'
+      >
     | null
     | undefined,
 ): Exclude<FillInsTabMode, 'open'> {
@@ -70,6 +74,7 @@ export function resolveWorkerFillInsTabMode(
   }
 
   if (
+    isWorkerFillInCoverRequestActive(application) &&
     IN_PROGRESS_STATUSES.includes(application.status as (typeof IN_PROGRESS_STATUSES)[number]) &&
     isTodayOrUpcomingShiftDate(application.shift_date)
   ) {
@@ -116,6 +121,7 @@ export function partitionWorkerShiftApplications(applications: WorkerApplication
   const upcomingInProgress = applications
     .filter(
       (application) =>
+        isWorkerFillInCoverRequestActive(application) &&
         IN_PROGRESS_STATUSES.includes(application.status as (typeof IN_PROGRESS_STATUSES)[number]) &&
         isTodayOrUpcomingShiftDate(application.shift_date),
     )
@@ -140,6 +146,7 @@ export function partitionWorkerShiftApplications(applications: WorkerApplication
   const pastInProgress = applications
     .filter(
       (application) =>
+        isWorkerFillInCoverRequestActive(application) &&
         IN_PROGRESS_STATUSES.includes(application.status as (typeof IN_PROGRESS_STATUSES)[number]) &&
         isPastShiftDate(application.shift_date),
     )

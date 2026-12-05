@@ -942,10 +942,15 @@ function todayISO(): string {
 
 /** Past or decided fill-in applications should not contribute to Fill-ins tab badges. */
 export function isPastWorkerFillInApplication(
-  application: Pick<WorkerApplication, 'post_type' | 'status' | 'shift_date'>,
+  application: Pick<
+    WorkerApplication,
+    'post_type' | 'status' | 'shift_date' | 'post_status' | 'shift_post_id'
+  >,
 ): boolean {
   if (application.post_type !== 'shift') return false;
   if (application.status === 'rejected' || application.status === 'selected') return true;
+  if (!application.shift_post_id) return true;
+  if (application.post_status === 'filled' || application.post_status === 'closed') return true;
   return (application.shift_date ?? '') < todayISO();
 }
 
@@ -960,6 +965,8 @@ export function isWorkerFillInApplicationUpdateCountable(
     | 'worker_attention_at'
     | 'worker_last_seen_at'
     | 'shift_date'
+    | 'post_status'
+    | 'shift_post_id'
   >,
 ): boolean {
   if (application.post_type !== 'shift') return false;

@@ -186,7 +186,8 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
   const [edgeHovered, setEdgeHovered] = useState(false);
   const [accountMenuVisible, setAccountMenuVisible] = useState(false);
   const { signOut } = useSignOut();
-  const showEdgeCollapse = !isWeb || edgeHovered;
+  // Collapse control is web-only; native iPad stays expanded.
+  const showEdgeCollapse = isWeb && edgeHovered;
 
   const syncEdgeHover = useCallback(
     (clientX: number | undefined, clientY: number | undefined) => {
@@ -318,9 +319,6 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
           transform: [{ translateX: 4 }],
         } as ViewStyle)
       : {},
-    sidebarEdgeCollapseButtonNative: {
-      opacity: 0.88,
-    },
     brandSection: {
       flexShrink: 0,
       paddingBottom: spacing.sm,
@@ -332,7 +330,8 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
     brandSectionCollapsed: {
       alignItems: 'center',
       width: '100%',
-      overflow: 'hidden',
+      // Do not clip here — the stacked wordmark ascenders + morph swing need room.
+      overflow: 'visible',
     },
     brandWordmarkWrap: {
       paddingHorizontal: spacing.xs,
@@ -344,18 +343,21 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
       alignItems: 'center',
       justifyContent: 'center',
       width: '100%',
-      paddingVertical: spacing.xs,
-      minHeight: 36,
+      paddingVertical: spacing.sm,
+      // Stacked "chair" / "side" lockup is taller than the inline mark.
+      minHeight: 56,
+      overflow: 'visible',
     },
     accountRow: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.sm,
-      minHeight: 36,
-      paddingVertical: 7,
+      minHeight: 44,
+      paddingVertical: 8,
       paddingHorizontal: spacing.sm,
       borderRadius: isWeb ? 10 : 8,
       marginBottom: spacing.xs,
+      overflow: 'visible',
       ...webPointer(),
     },
     accountRowCollapsed: {
@@ -367,9 +369,8 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
       gap: 0,
     },
     accountRowLabel: {
-      flex: 1,
-      minWidth: 0,
       fontSize: 13,
+      lineHeight: 18,
       fontWeight: '500' as const,
       color: colors.labelPrimary,
     },
@@ -379,9 +380,14 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
       color: colors.labelTertiary,
       marginTop: 1,
     },
+    accountRowAvatar: {
+      flexShrink: 0,
+    },
     accountRowText: {
       flex: 1,
       minWidth: 0,
+      flexShrink: 1,
+      justifyContent: 'center',
     },
     profileToggleAlone: {
       alignItems: 'flex-end',
@@ -1044,15 +1050,17 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
             ? webOnlyStyle({ title: profileName ?? 'Account' } as ViewStyle)
             : {})}
         >
-          {accountAvatarKind === 'worker' ? (
-            <WorkerProfileAvatar displayName={profileName} photoUri={accountPhotoUri} size={22} />
-          ) : (
-            <ClinicLogoAvatar
-              clinicName={profileName ?? 'Clinic'}
-              logoUri={accountPhotoUri}
-              size={22}
-            />
-          )}
+          <View style={styles.accountRowAvatar}>
+            {accountAvatarKind === 'worker' ? (
+              <WorkerProfileAvatar displayName={profileName} photoUri={accountPhotoUri} size={22} />
+            ) : (
+              <ClinicLogoAvatar
+                clinicName={profileName ?? 'Clinic'}
+                logoUri={accountPhotoUri}
+                size={22}
+              />
+            )}
+          </View>
           {!isCollapsed ? (
             <View style={styles.accountRowText}>
               <Text style={styles.accountRowLabel} numberOfLines={1}>
@@ -1217,30 +1225,32 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
     </>
   );
 
-  const renderEdgeCollapseControl = () => (
-    <View style={styles.sidebarEdgeZone} pointerEvents="box-none">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-        onPress={handleToggleCollapse}
-        style={({ pressed, hovered }) => [
-          styles.sidebarEdgeCollapseButton,
-          showEdgeCollapse
-            ? styles.sidebarEdgeCollapseButtonVisible
-            : styles.sidebarEdgeCollapseButtonHidden,
-          !isWeb && styles.sidebarEdgeCollapseButtonNative,
-          webHover(hovered, pressed, styles.toggleHovered),
-          pressed && styles.togglePressed,
-        ]}
-      >
-        <Feather
-          name={isCollapsed ? 'chevrons-right' : 'chevrons-left'}
-          size={16}
-          color={colors.labelSecondary}
-        />
-      </Pressable>
-    </View>
-  );
+  const renderEdgeCollapseControl = () => {
+    if (!isWeb) return null;
+    return (
+      <View style={styles.sidebarEdgeZone} pointerEvents="box-none">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          onPress={handleToggleCollapse}
+          style={({ pressed, hovered }) => [
+            styles.sidebarEdgeCollapseButton,
+            showEdgeCollapse
+              ? styles.sidebarEdgeCollapseButtonVisible
+              : styles.sidebarEdgeCollapseButtonHidden,
+            webHover(hovered, pressed, styles.toggleHovered),
+            pressed && styles.togglePressed,
+          ]}
+        >
+          <Feather
+            name={isCollapsed ? 'chevrons-right' : 'chevrons-left'}
+            size={16}
+            color={colors.labelSecondary}
+          />
+        </Pressable>
+      </View>
+    );
+  };
 
   const renderSidebarShell = (padding: ViewStyle) => (
     <View

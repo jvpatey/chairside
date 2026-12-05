@@ -6,8 +6,12 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { Platform } from 'react-native';
 
 import { getTabletSidebarWidth } from '@/components/navigation/sidebarDimensions';
+
+/** Collapse is web-only — native iPad keeps a fixed expanded rail. */
+const SIDEBAR_COLLAPSE_ENABLED = Platform.OS === 'web';
 
 type SidebarCollapseContextValue = {
   isCollapsed: boolean;
@@ -25,10 +29,14 @@ export function SidebarCollapseProvider({
   /** Worker companion shell defaults collapsed on web for a quieter chrome. */
   defaultCollapsed?: boolean;
 }) {
-  const [isCollapsed, setIsCollapsed] = useState(defaultCollapsed);
+  const [collapsedState, setCollapsedState] = useState(
+    SIDEBAR_COLLAPSE_ENABLED && defaultCollapsed,
+  );
+  const isCollapsed = SIDEBAR_COLLAPSE_ENABLED && collapsedState;
 
   const toggleCollapsed = useCallback(() => {
-    setIsCollapsed((current) => !current);
+    if (!SIDEBAR_COLLAPSE_ENABLED) return;
+    setCollapsedState((current) => !current);
   }, []);
 
   const value = useMemo(
