@@ -41,6 +41,11 @@ type FillInApplicantCardProps = {
   onUpdated?: () => void;
   onConfirmed?: (payload: HiringCelebrationPayload) => void;
   accent?: GradientAccent;
+  /**
+   * When true, omit shift date/role from the subtitle — the parent already
+   * shows which fill-in this request belongs to (master–detail / per-shift).
+   */
+  shiftScoped?: boolean;
 };
 
 function isPending(application: FillInApplicantApplication): boolean {
@@ -102,6 +107,7 @@ export function FillInApplicantCard({
   onUpdated,
   onConfirmed,
   accent = 'secondary',
+  shiftScoped = false,
 }: FillInApplicantCardProps) {
   const { colors } = useTheme();
   const { refreshPending, isCoverRequestHighlighted, getCoverRequestHighlightLabel } =
@@ -251,7 +257,11 @@ export function FillInApplicantCard({
         displayName={workerName}
         photoStoragePath={workerDeleted ? null : application.worker_photo_storage_path}
         title={getRoleTypeLabel(application.post_role_type)}
-        detail={[getShiftMeta(application), newCoverRequestLabel].filter(Boolean).join(' \u00B7 ')}
+        detail={
+          shiftScoped
+            ? newCoverRequestLabel || null
+            : [getShiftMeta(application), newCoverRequestLabel].filter(Boolean).join(' \u00B7 ')
+        }
         avatarSize={44}
         accessory={
           <View style={{ alignItems: 'flex-end', gap: 8 }}>

@@ -85,6 +85,13 @@ export function TimeRangeInput({
     onPickerOpenChange?.(activeField != null);
   }, [activeField, onPickerOpenChange]);
 
+  useEffect(() => {
+    return () => {
+      // "Hours TBD" unmounts this input — clear so publish stays tappable.
+      onPickerOpenChange?.(false);
+    };
+  }, [onPickerOpenChange]);
+
   const styles = useThemedStyles(({ colors, spacing, typography }) => ({
     wrap: {
       gap: spacing.sm,

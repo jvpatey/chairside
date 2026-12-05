@@ -2191,6 +2191,12 @@ function shouldNotifyFillInShift(
   const status = record.status as string;
   if (status !== 'live') return false;
 
+  // Past-dated live posts belong in History — don't text the pool for them.
+  const shiftDate = typeof record.shift_date === 'string' ? record.shift_date.slice(0, 10) : '';
+  if (!shiftDate) return false;
+  const todayUtc = new Date().toISOString().slice(0, 10);
+  if (shiftDate < todayUtc) return false;
+
   if (becameLive(record, oldRecord)) return true;
 
   if (eventType !== 'UPDATE' || !oldRecord) return false;

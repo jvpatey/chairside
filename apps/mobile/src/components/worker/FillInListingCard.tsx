@@ -18,6 +18,7 @@ import { OnboardingButton } from '@/components/onboarding/OnboardingButton';
 import { ApplicationClinicMapsLink } from '@/components/worker/ApplicationClinicMapsLink';
 import { CardDetailSection } from '@/components/ui/CardDetailSection';
 import { ExpandableSurfaceCard } from '@/components/ui/ExpandableSurfaceCard';
+import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import { FeaturedListingBadge } from '@/components/worker/FeaturedListingBadge';
 import { SourcedListingContactActions } from '@/components/worker/SourcedListingContactActions';
 import { useFeaturedListingTreatment } from '@/components/worker/featuredListingTreatment';
@@ -45,7 +46,7 @@ import {
   resolveWorkerPostLocationParts,
 } from '@/lib/workerPostLocation';
 import { getWorkerPostMapsDestination } from '@/lib/workerPostMaps';
-import { fontBold, fontSemibold, useThemedStyles, type GradientAccent } from '@/theme';
+import { fontBold, fontSemibold, useTheme, useThemedStyles, type GradientAccent } from '@/theme';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -66,6 +67,10 @@ type FillInListingCardProps = {
   onExpandChange?: (expanded: boolean) => void;
   accent?: GradientAccent;
   embedded?: boolean;
+  /** Highlight when selected in a master–detail split. */
+  selected?: boolean;
+  /** Select this fill-in (split view) instead of expanding. */
+  onSelect?: () => void;
 };
 
 /** Expandable open fill-in card — role at top, date + hours, details + Request inline. */
@@ -80,13 +85,17 @@ export function FillInListingCard({
   onExpandChange,
   accent,
   embedded = false,
+  selected = false,
+  onSelect,
 }: FillInListingCardProps) {
+  const { colors } = useTheme();
   const { user, profile } = useAuth();
   const { workerProfile, isProfileComplete } = useWorkerProfile();
   const { showToast } = useToast();
   const tabAccent = useTabAtmosphereAccent();
   const resolvedAccent = accent ?? tabAccent ?? 'primary';
   const featuredTreatment = useFeaturedListingTreatment(resolvedAccent);
+  const selectionMode = Boolean(onSelect);
 
   const [uncontrolledExpanded, setUncontrolledExpanded] = useState(false);
   const [isRequesting, setIsRequesting] = useState(false);
@@ -245,7 +254,7 @@ export function FillInListingCard({
     });
   };
 
-  const header = (
+  const headerContent = (
     <View style={styles.header}>
       <Text style={styles.role} numberOfLines={1}>
         {roleTitle}
@@ -275,15 +284,32 @@ export function FillInListingCard({
 
   const showClinicProfileButton = canRequest && !sourced && Boolean(shift.clinic_id);
   const showSaveButton = canRequest && Boolean(onToggleSaved);
+  const selectedCardStyle = selected ? { backgroundColor: colors.fillSubtle } : undefined;
+  const featuredCardStyle = isFeatured ? featuredTreatment.cardStyle : undefined;
+
+  // Split selection: compact selected row without expand chrome.
+  if (selectionMode) {
+    return (
+      <SurfaceCard
+        variant={embedded ? 'inner' : 'default'}
+        padding="md"
+        hoverStyle="subtle"
+        onPress={onSelect}
+        cardStyle={[featuredCardStyle, selectedCardStyle]}
+      >
+        {headerContent}
+      </SurfaceCard>
+    );
+  }
 
   return (
     <ExpandableSurfaceCard
-      header={header}
+      header={headerContent}
       expanded={expanded}
       onToggleExpand={toggleExpanded}
       variant={embedded ? 'inner' : 'default'}
       accent={resolvedAccent}
-      cardStyle={isFeatured ? featuredTreatment.cardStyle : undefined}>
+      cardStyle={featuredCardStyle}>
       <CardDetailSection title="Shift details">
         <View style={styles.detailsCard}>
           {detailRows.map((row, index) => (

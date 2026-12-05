@@ -13,6 +13,7 @@ import { WorkerApplicationStatusBadge } from '@/components/matching/ApplicationS
 import { OnboardingButton } from '@/components/onboarding/OnboardingButton';
 import { ConfirmedContactSection } from '@/components/ui/ConfirmedContactSection';
 import { ExpandableSurfaceCard } from '@/components/ui/ExpandableSurfaceCard';
+import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import { useApplicationTabBadge } from '@/contexts/ApplicationTabBadgeContext';
 import { useToast } from '@/contexts/ToastContext';
 import { isPastShiftDate } from '@/lib/fillInFilters';
@@ -22,12 +23,14 @@ import {
   HOURS_TO_BE_DISCUSSED_LABEL,
 } from '@/lib/shiftPostDisplay';
 import { formatTimeRangePreview } from '@/lib/time';
-import { fontBold, fontSemibold, useThemedStyles } from '@/theme';
+import { fontBold, fontSemibold, useTheme, useThemedStyles } from '@/theme';
 
 type WorkerConfirmedFillInCardProps = {
   application: WorkerApplication;
   embedded?: boolean;
   onUpdated?: () => void;
+  selected?: boolean;
+  onSelect?: () => void;
 };
 
 /** Worker's confirmed fill-in as an expandable card: shift summary + direct clinic contact. */
@@ -35,10 +38,14 @@ export function WorkerConfirmedFillInCard({
   application,
   embedded = false,
   onUpdated,
+  selected = false,
+  onSelect,
 }: WorkerConfirmedFillInCardProps) {
+  const { colors } = useTheme();
   const { showToast } = useToast();
   const { isApplicationHighlighted, markApplicationSeen } = useApplicationTabBadge();
   const [expanded, setExpanded] = useState(false);
+  const selectionMode = Boolean(onSelect);
   const [contact, setContact] = useState<ConfirmedFillInClinicContact | null>(null);
   const [contactLoaded, setContactLoaded] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
@@ -130,7 +137,7 @@ export function WorkerConfirmedFillInCard({
     }
   };
 
-  const header = (
+  const headerContent = (
     <View style={styles.header}>
       <Text style={styles.role} numberOfLines={1}>
         {roleTitle}
@@ -154,10 +161,24 @@ export function WorkerConfirmedFillInCard({
     </View>
   );
 
+  if (selectionMode) {
+    return (
+      <SurfaceCard
+        variant={embedded ? 'inner' : 'default'}
+        padding="md"
+        hoverStyle="subtle"
+        onPress={onSelect}
+        cardStyle={selected ? { backgroundColor: colors.fillSubtle } : undefined}
+      >
+        {headerContent}
+      </SurfaceCard>
+    );
+  }
+
   return (
     <>
       <ExpandableSurfaceCard
-        header={header}
+        header={headerContent}
         expanded={expanded}
         onToggleExpand={toggleExpanded}
         variant={embedded ? 'inner' : 'default'}

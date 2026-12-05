@@ -35,7 +35,10 @@ import { FadeInSection } from '@/components/dashboard/FadeInSection';
 import { ProfileCompletionNudgeCard } from '@/components/dashboard/ProfileCompletionNudgeCard';
 import { FillInBalanceCard } from '@/components/clinic/FillInBalanceCard';
 import { FillInPostingCard } from '@/components/clinic/FillInPostingCard';
-import { useDismissedFillInBalanceAlert } from '@/hooks/useDismissedFillInBalanceAlert';
+import {
+  fillInBalanceDismissKey,
+  useDismissedFillInBalanceAlert,
+} from '@/hooks/useDismissedFillInBalanceAlert';
 import { useFillInPostingState } from '@/hooks/useFillInPostingState';
 import { fillInNeedsPurchase, resolveFillInGate } from '@/lib/fillInPostingState';
 import { ConfirmedFillInCard } from '@/components/clinic/ConfirmedFillInCard';
@@ -332,8 +335,9 @@ export default function ClinicDashboardScreen() {
     fillInGate.enabled,
   );
   const fillInLimitReached = fillInState != null && fillInNeedsPurchase(fillInState);
+  const balanceDismissKey = fillInBalanceDismissKey(fillInState);
   const { dismissed: balanceAlertDismissed, dismiss: dismissBalanceAlert } =
-    useDismissedFillInBalanceAlert(fillInGate.locationId ?? clinicId, fillInLimitReached);
+    useDismissedFillInBalanceAlert(fillInGate.locationId ?? clinicId, balanceDismissKey);
   const handleBuyFillIn = async () => {
     try {
       await buyFillInCredit();

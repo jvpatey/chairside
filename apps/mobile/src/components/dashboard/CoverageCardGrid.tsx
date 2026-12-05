@@ -10,6 +10,8 @@ type CoverageCardGridProps = {
   children: ReactNode;
   /** Cap animated items to avoid long cascades. */
   maxAnimatedItems?: number;
+  /** Force a column count (e.g. 1 inside a master–detail list pane). */
+  columns?: number;
 };
 
 /**
@@ -18,9 +20,10 @@ type CoverageCardGridProps = {
 export function CoverageCardGrid({
   children,
   maxAnimatedItems = 12,
+  columns: columnsProp,
 }: CoverageCardGridProps) {
   const { gridColumns, isWide } = useResponsiveLayout();
-  const columns = IS_WEB && isWide ? gridColumns : 1;
+  const columns = columnsProp ?? (IS_WEB && isWide ? gridColumns : 1);
   const useWebGrid = IS_WEB && columns > 1;
 
   const styles = useThemedStyles(({ spacing }) => ({

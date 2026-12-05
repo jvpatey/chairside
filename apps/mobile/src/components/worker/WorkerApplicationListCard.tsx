@@ -80,6 +80,15 @@ export function WorkerApplicationListCard({
         application={application}
         embedded={embedded}
         onUpdated={onUpdated}
+        selected={selected}
+        onSelect={
+          onSelect
+            ? () => {
+                if (hasApplicationUpdate) void markApplicationSeen(application.id);
+                onSelect(application.id);
+              }
+            : undefined
+        }
       />
     );
   }
@@ -90,6 +99,15 @@ export function WorkerApplicationListCard({
         application={application}
         embedded={embedded}
         onUpdated={onUpdated}
+        selected={selected}
+        onSelect={
+          onSelect
+            ? () => {
+                if (hasApplicationUpdate) void markApplicationSeen(application.id);
+                onSelect(application.id);
+              }
+            : undefined
+        }
       />
     );
   }

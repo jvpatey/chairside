@@ -19,6 +19,10 @@ type MasterDetailLayoutProps = {
   roundedPanes?: boolean;
   /** Top-level split hubs without an outer Screen — align pane tops with the sidebar. */
   alignToSidebar?: boolean;
+  /** Skip rounded-pane top inset when chrome above the split already provides spacing. */
+  flushTop?: boolean;
+  /** Equal-width master and detail panes. */
+  equalPanes?: boolean;
 };
 
 /**
@@ -34,6 +38,8 @@ export function MasterDetailLayout({
   style,
   roundedPanes = false,
   alignToSidebar = false,
+  flushTop = false,
+  equalPanes = false,
 }: MasterDetailLayoutProps) {
   const { isTablet } = useResponsiveLayout();
   const styles = useThemedStyles(({ colors, spacing, radii, elevation }) => ({
@@ -50,13 +56,15 @@ export function MasterDetailLayout({
     rowRounded: {
       gap: spacing.md,
       // Native split rarely uses sidebar-aligned web chrome; keep a modest inset.
-      paddingTop: alignToSidebar ? spacing.lg : spacing.md,
+      paddingTop: flushTop ? 0 : alignToSidebar ? spacing.lg : spacing.md,
       paddingHorizontal: spacing.lg,
       paddingBottom: spacing.md,
     },
     master: {
-      width: masterWidth,
-      flexShrink: 0,
+      width: equalPanes ? undefined : masterWidth,
+      flex: equalPanes ? 1 : undefined,
+      flexShrink: equalPanes ? 1 : 0,
+      minWidth: equalPanes ? 0 : undefined,
       flexDirection: 'column' as const,
       minHeight: 0,
       overflow: 'hidden' as const,

@@ -14,6 +14,7 @@ import { WorkerApplicationStatusBadge } from '@/components/matching/ApplicationS
 import { OnboardingButton } from '@/components/onboarding/OnboardingButton';
 import { CardDetailSection } from '@/components/ui/CardDetailSection';
 import { ExpandableSurfaceCard } from '@/components/ui/ExpandableSurfaceCard';
+import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import { FillInRequestStatusCard } from '@/components/worker/FillInRequestStatusCard';
 import { useApplicationTabBadge } from '@/contexts/ApplicationTabBadgeContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -26,7 +27,7 @@ import {
 import { formatTimeRangePreview } from '@/lib/time';
 import { formatWorkerApplicationCardLocation } from '@/lib/workerApplicationCardDetail';
 import { confirmHideWorkerApplication } from '@/lib/workerApplicationHide';
-import { fontBold, fontSemibold, useThemedStyles } from '@/theme';
+import { fontBold, fontSemibold, useTheme, useThemedStyles } from '@/theme';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -36,6 +37,8 @@ type WorkerShiftApplicationCardProps = {
   application: WorkerApplication;
   embedded?: boolean;
   onUpdated?: () => void;
+  selected?: boolean;
+  onSelect?: () => void;
 };
 
 /** Expandable card for pending, cancelled, declined, or expired candidate fill-in requests. */
@@ -43,11 +46,15 @@ export function WorkerShiftApplicationCard({
   application,
   embedded = false,
   onUpdated,
+  selected = false,
+  onSelect,
 }: WorkerShiftApplicationCardProps) {
+  const { colors } = useTheme();
   const { showToast } = useToast();
   const { isApplicationHighlighted, markApplicationSeen } = useApplicationTabBadge();
   const [expanded, setExpanded] = useState(false);
   const [isWithdrawing, setIsWithdrawing] = useState(false);
+  const selectionMode = Boolean(onSelect);
 
   const isPending = FILL_IN_PENDING_STATUSES.includes(application.status);
   const dateLabel = formatShiftPostDateLabel(application.shift_date);
@@ -129,7 +136,7 @@ export function WorkerShiftApplicationCard({
     });
   };
 
-  const header = (
+  const headerContent = (
     <View style={styles.header}>
       <Text style={styles.role} numberOfLines={1}>
         {roleTitle}
@@ -161,9 +168,23 @@ export function WorkerShiftApplicationCard({
     { label: 'Schedule', value: `${dateLabel} · ${hoursLabel}` },
   ];
 
+  if (selectionMode) {
+    return (
+      <SurfaceCard
+        variant={embedded ? 'inner' : 'default'}
+        padding="md"
+        hoverStyle="subtle"
+        onPress={onSelect}
+        cardStyle={selected ? { backgroundColor: colors.fillSubtle } : undefined}
+      >
+        {headerContent}
+      </SurfaceCard>
+    );
+  }
+
   return (
     <ExpandableSurfaceCard
-      header={header}
+      header={headerContent}
       expanded={expanded}
       onToggleExpand={toggleExpanded}
       variant={embedded ? 'inner' : 'default'}

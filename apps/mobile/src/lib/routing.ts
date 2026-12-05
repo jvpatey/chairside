@@ -318,8 +318,22 @@ export function getClinicBulkOutreachComposeRoute(params: {
   } as Href;
 }
 
-export function getClinicFillInsRoute(): Href {
-  return CLINIC_FILL_INS;
+export function getClinicFillInsRoute(options?: {
+  shiftId?: string;
+  list?: 'drafts' | 'active' | 'open';
+}): Href {
+  const shiftId = options?.shiftId;
+  const list = options?.list;
+  if (!shiftId && !list) {
+    return CLINIC_FILL_INS;
+  }
+  return {
+    pathname: '/(clinic-tabs)/fill-ins',
+    params: {
+      ...(shiftId ? { shiftId } : {}),
+      ...(list ? { list } : {}),
+    },
+  } as Href;
 }
 
 export function getWorkerCalendarSidebarRoute(date?: string): Href {
@@ -1016,10 +1030,10 @@ export function navigateAfterFillInSave(
   }
 
   if (options?.posted) {
-    // Always land on the Fill-ins hub after publish so the SMS status loop is visible.
+    // Land on Open / Your fill-ins so the new live post is visible (not Drafts / nearby).
     router.replace({
       pathname: '/(clinic-tabs)/fill-ins',
-      params: { posted: '1' },
+      params: { posted: '1', list: 'active' },
     } as Href);
     return;
   }

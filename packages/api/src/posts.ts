@@ -446,7 +446,7 @@ export async function getShiftPost(clinicId: string, shiftId: string): Promise<S
     .from('shift_posts')
     .select('*')
     .eq('id', shiftId)
-    .eq('clinic_id', clinicId)
+    .or(`clinic_id.eq.${clinicId},organization_id.eq.${clinicId}`)
     .maybeSingle();
 
   if (error) throw error;
@@ -483,7 +483,7 @@ export async function updateShiftPost(
     .from('shift_posts')
     .update(patch)
     .eq('id', shiftId)
-    .eq('clinic_id', clinicId)
+    .or(`clinic_id.eq.${clinicId},organization_id.eq.${clinicId}`)
     .select('*')
     .single();
 

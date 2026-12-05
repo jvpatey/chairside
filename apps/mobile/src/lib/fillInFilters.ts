@@ -79,6 +79,19 @@ export function resolveWorkerFillInsTabMode(
   return 'history';
 }
 
+/**
+ * Default Fill-ins hub tab: prefer upcoming confirmed, then in-progress requests,
+ * otherwise Nearby. Deep-link `?tab=` should still win at the screen.
+ */
+export function resolveDefaultWorkerFillInsHubTab(counts: {
+  upcomingConfirmed: number;
+  upcomingPending: number;
+}): FillInsTabMode {
+  if (counts.upcomingConfirmed > 0) return 'confirmed';
+  if (counts.upcomingPending > 0) return 'pending';
+  return 'open';
+}
+
 function compareShiftApplicationsByDateAsc(a: WorkerApplication, b: WorkerApplication): number {
   const dateCompare = (a.shift_date ?? '').localeCompare(b.shift_date ?? '');
   if (dateCompare !== 0) return dateCompare;

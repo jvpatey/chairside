@@ -1,6 +1,6 @@
 import type { ShiftPost } from '@chairside/api';
 import { router } from 'expo-router';
-import { LayoutAnimation, Platform, Text, UIManager, View } from 'react-native';
+import { LayoutAnimation, Platform, Pressable, Text, UIManager, View } from 'react-native';
 
 import { ShiftPostDetailView } from '@/components/clinic/ShiftPostDetailView';
 import { ShiftPostManageMenu } from '@/components/clinic/ShiftPostManageMenu';
@@ -45,6 +45,12 @@ type FillInPostingCardProps = {
   onShiftDeleted?: () => void;
   accent?: GradientAccent;
   embedded?: boolean;
+  /** Highlight when selected in a master–detail split. */
+  selected?: boolean;
+  /** Select this fill-in (split view) instead of only expanding. */
+  onSelect?: () => void;
+  /** Override Review applicants navigation (e.g. select in split view). */
+  onReviewApplicants?: () => void;
 };
 
 export function FillInPostingCard({
@@ -60,6 +66,9 @@ export function FillInPostingCard({
   onShiftDeleted,
   accent = 'secondary',
   embedded = false,
+  selected = false,
+  onSelect,
+  onReviewApplicants,
 }: FillInPostingCardProps) {
   const { colors } = useTheme();
   const { billing } = useClinicBilling();
@@ -144,7 +153,7 @@ export function FillInPostingCard({
   const isFeatured = shift.status === 'live' && Boolean(billing?.hasPriorityListing);
   const showBadges = isFeatured || pendingRequestCount > 0;
 
-  const header = (
+  const headerContent = (
     <View style={styles.header}>
       <Text style={styles.role} numberOfLines={1}>
         {roleTitle}
@@ -176,6 +185,31 @@ export function FillInPostingCard({
     </View>
   );
 
+  // Header-only press for master–detail selection — avoids nesting buttons with the expand toggle.
+  const header = onSelect ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      onPress={onSelect}
+      style={({ pressed }) => (pressed ? { opacity: 0.85 } : null)}
+    >
+      {headerContent}
+    </Pressable>
+  ) : (
+    headerContent
+  );
+
+  const selectedCardStyle = selected ? { backgroundColor: colors.fillSubtle } : undefined;
+  const featuredCardStyle = isFeatured ? featuredTreatment.cardStyle : undefined;
+
+  const handleReviewApplicants = () => {
+    if (onReviewApplicants) {
+      onReviewApplicants();
+      return;
+    }
+    router.push(getClinicShiftApplicantsRoute(shift.id, returnTo));
+  };
+
   return (
     <ExpandableSurfaceCard
       header={header}
@@ -183,7 +217,7 @@ export function FillInPostingCard({
       onToggleExpand={toggleExpanded}
       variant={embedded ? 'inner' : 'default'}
       accent={accent}
-      cardStyle={isFeatured ? featuredTreatment.cardStyle : undefined}>
+      cardStyle={[featuredCardStyle, selectedCardStyle]}>
       <ShiftPostDetailView
         shift={shift}
         variant="embedded"
@@ -197,7 +231,7 @@ export function FillInPostingCard({
           <OnboardingButton
             label={reviewLabel}
             accent={accent}
-            onPress={() => router.push(getClinicShiftApplicantsRoute(shift.id, returnTo))}
+            onPress={handleReviewApplicants}
           />
         ) : null}
         <View style={styles.actionsRow}>

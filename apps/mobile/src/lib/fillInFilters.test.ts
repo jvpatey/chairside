@@ -6,6 +6,7 @@ import {
   getWorkerOpenListExcludedShiftIds,
   isFillInsTabMode,
   partitionWorkerShiftApplications,
+  resolveDefaultWorkerFillInsHubTab,
   resolveWorkerFillInsTabMode,
 } from '@/lib/fillInFilters';
 
@@ -192,5 +193,34 @@ describe('resolveWorkerFillInsTabMode', () => {
         status_closed_by: null,
       }),
     ).toBe('pending');
+  });
+});
+
+describe('resolveDefaultWorkerFillInsHubTab', () => {
+  it('prefers confirmed when any upcoming confirmed exist', () => {
+    expect(
+      resolveDefaultWorkerFillInsHubTab({
+        upcomingConfirmed: 1,
+        upcomingPending: 2,
+      }),
+    ).toBe('confirmed');
+  });
+
+  it('falls back to pending when only in-progress requests exist', () => {
+    expect(
+      resolveDefaultWorkerFillInsHubTab({
+        upcomingConfirmed: 0,
+        upcomingPending: 1,
+      }),
+    ).toBe('pending');
+  });
+
+  it('defaults to nearby when neither inbox has upcoming items', () => {
+    expect(
+      resolveDefaultWorkerFillInsHubTab({
+        upcomingConfirmed: 0,
+        upcomingPending: 0,
+      }),
+    ).toBe('open');
   });
 });

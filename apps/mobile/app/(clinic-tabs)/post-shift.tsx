@@ -2,7 +2,6 @@ import {
   createShiftPost,
   getShiftPost,
   updateShiftPost,
-  updateShiftPostStatus,
   type RoleType,
   type ShiftPost,
 } from '@chairside/api';
@@ -38,6 +37,7 @@ import { useFormSectionScroll } from '@/hooks/useFormSectionScroll';
 import { getSetupEditRoute } from '@/hooks/useSetupEditMode';
 import { usePostingFormScreenProps } from '@/hooks/usePostingFormScreenProps';
 import { todayISO } from '@/lib/dates';
+import { isPastShiftDate } from '@/lib/fillInFilters';
 import { useFillInPostingState } from '@/hooks/useFillInPostingState';
 import { fillInNeedsPurchase, getFillInCostLine } from '@/lib/fillInPostingState';
 import { showFormError } from '@/lib/formErrors';
@@ -101,6 +101,9 @@ export default function PostShiftScreen() {
   const [formKey, setFormKey] = useState(0);
   const [formError, setFormError] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  // Prevent draft reloads (e.g. late clinicId) from wiping date/hours the clinic already edited.
+  const loadedShiftIdRef = useRef<string | null>(null);
+  const formDirtyRef = useRef(false);
   // New fill-ins dated today or later use a free post or a credit when they go live.
   const chargesFillIn = !isEditing && shiftDate.trim() >= todayISO();
   // Per-post pricing (not the legacy billing flag) decides whether this post needs a purchase.
@@ -119,7 +122,12 @@ export default function PostShiftScreen() {
     [isGroup],
   );
 
+  const markFormDirty = useCallback(() => {
+    formDirtyRef.current = true;
+  }, []);
+
   const handleCompensationChange = useCallback((value: string) => {
+    formDirtyRef.current = true;
     setCompensation(value);
     setFormError(null);
   }, []);
@@ -205,18 +213,28 @@ export default function PostShiftScreen() {
   }));
 
   const loadShift = useCallback(async () => {
-    if (!shiftId || !user?.id) {
-      setIsLoading(false);
+    if (!shiftId || !user?.id || !clinicId) {
+      if (!isEditing) setIsLoading(false);
       return;
     }
 
+    // Same draft already hydrated — don't stomp in-progress edits when deps refresh.
+    if (loadedShiftIdRef.current === shiftId) return;
+
     setIsLoading(true);
     try {
-      const shift = await getShiftPost(clinicId ?? user.id, shiftId);
+      const shift = await getShiftPost(clinicId, shiftId);
       if (!shift) {
         const message = 'This shift may have been removed.';
         setFormError(showFormError(message, { title: 'Fill-in not found' }));
         handleBack();
+        return;
+      }
+
+      // A slow response must not overwrite date/hours the clinic already changed.
+      if (formDirtyRef.current) {
+        setEditingStatus(shift.status);
+        loadedShiftIdRef.current = shiftId;
         return;
       }
 
@@ -232,6 +250,8 @@ export default function PostShiftScreen() {
       setShowOptionalDetails(Boolean(form.compensation.trim() || form.description.trim()));
       setLocationId(shift.location_id ?? null);
       setFormKey((current) => current + 1);
+      loadedShiftIdRef.current = shiftId;
+      formDirtyRef.current = false;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Please try again.';
       setFormError(showFormError(message, { title: 'Could not load fill-in' }));
@@ -239,7 +259,12 @@ export default function PostShiftScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [clinicId, handleBack, shiftId, user?.id]);
+  }, [clinicId, handleBack, isEditing, shiftId, user?.id]);
+
+  useEffect(() => {
+    loadedShiftIdRef.current = null;
+    formDirtyRef.current = false;
+  }, [shiftId]);
 
   useEffect(() => {
     void loadShift();
@@ -280,6 +305,13 @@ export default function PostShiftScreen() {
       }
     }
 
+    if (mode === 'live' && isPastShiftDate(shiftDate.trim())) {
+      const message = 'Choose today or a future date before publishing.';
+      setFormError(showFormError(message, { title: 'Shift date is in the past' }));
+      scrollToFirstSection(['date']);
+      return;
+    }
+
     submitInFlightRef.current = true;
     setIsSubmitting(true);
     setSubmittingMode(mode);
@@ -302,21 +334,29 @@ export default function PostShiftScreen() {
         }
       }
 
+      const nextShiftDate = shiftDate.trim();
       const payload = {
         role_type: roleType,
-        shift_date: shiftDate.trim(),
+        shift_date: nextShiftDate,
         hours_tbd: hoursTbd,
         start_time: hoursTbd ? null : startTime.trim() || null,
         end_time: hoursTbd ? null : endTime.trim() || null,
         compensation: compensation.trim() || undefined,
         description: description.trim() || undefined,
         ...(needsLocationPicker || locationId ? { location_id: locationId } : {}),
+        // One write when publishing a draft so date/hours and status can't diverge.
+        ...(publishingDraft ? { status: 'live' as const } : {}),
       };
 
       if (isEditing && shiftId) {
-        await updateShiftPost(clinicId, shiftId, payload);
+        const saved = await updateShiftPost(clinicId, shiftId, payload);
+        if (saved.shift_date !== nextShiftDate) {
+          throw new Error('Shift date did not save. Check the date and try again.');
+        }
+        if (publishingDraft && saved.status !== 'live') {
+          throw new Error('Fill-in did not go live. Please try publishing again.');
+        }
         if (publishingDraft) {
-          await updateShiftPostStatus(clinicId, shiftId, 'live');
           navigateAfterFillInSave(router, resolvedReturnTo, { posted: true });
         } else if (isDraftEdit) {
           navigateAfterFillInSave(router, resolvedReturnTo, { draft: true });
@@ -324,12 +364,15 @@ export default function PostShiftScreen() {
           navigateAfterFillInSave(router, resolvedReturnTo);
         }
       } else {
-        await createShiftPost(clinicId, {
+        const created = await createShiftPost(clinicId, {
           ...payload,
           status: mode === 'draft' ? 'draft' : 'live',
           organization_id: clinicId,
           location_id: locationId ?? accessibleLocations[0]?.id ?? null,
         });
+        if (created.shift_date !== nextShiftDate) {
+          throw new Error('Shift date did not save. Check the date and try again.');
+        }
         if (mode === 'draft') {
           navigateAfterFillInSave(router, resolvedReturnTo, { draft: true });
         } else {
@@ -518,6 +561,7 @@ export default function PostShiftScreen() {
               }))}
               selected={locationId}
               onChange={(value) => {
+                markFormDirty();
                 setLocationId(value as string);
                 setFormError(null);
               }}
@@ -531,7 +575,10 @@ export default function PostShiftScreen() {
           <ChipSelector
             options={ROLE_TYPE_OPTIONS}
             selected={roleType}
-            onChange={(value) => setRoleType(value as RoleType)}
+            onChange={(value) => {
+              markFormDirty();
+              setRoleType(value as RoleType);
+            }}
             accent={FILL_IN_ACCENT}
           />
         </View>
@@ -542,6 +589,7 @@ export default function PostShiftScreen() {
             key={`date-${formKey}`}
             value={shiftDate}
             onChange={(value) => {
+              markFormDirty();
               setShiftDate(value);
               setFormError(null);
             }}
@@ -560,7 +608,9 @@ export default function PostShiftScreen() {
             value={hoursTbd}
             accentColor={brandColor}
             onValueChange={(next) => {
+              markFormDirty();
               setHoursTbd(next);
+              if (next) setPickerOpen(false);
               setFormError(null);
             }}
           />
@@ -568,6 +618,7 @@ export default function PostShiftScreen() {
             <TimeRangeInput
               schedule={{ startTime, endTime }}
               onChange={({ startTime: nextStart, endTime: nextEnd }) => {
+                markFormDirty();
                 setStartTime(nextStart);
                 setEndTime(nextEnd);
                 setFormError(null);
@@ -611,7 +662,10 @@ export default function PostShiftScreen() {
                 label="Description"
                 placeholder="Shift details"
                 value={description}
-                onChangeText={setDescription}
+                onChangeText={(text) => {
+                  markFormDirty();
+                  setDescription(text);
+                }}
                 multiline
                 autoCapitalize="sentences"
                 accent={FILL_IN_ACCENT}

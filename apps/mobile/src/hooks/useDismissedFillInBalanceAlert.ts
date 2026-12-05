@@ -7,49 +7,54 @@ function storageKey(clinicId: string) {
   return `${STORAGE_KEY_PREFIX}${clinicId}`;
 }
 
+/** Stable key for the current free/credit balance — re-show the banner when it changes. */
+export function fillInBalanceDismissKey(
+  state: { freeRemaining: number; creditBalance: number } | null | undefined,
+): string | null {
+  if (!state) return null;
+  return `${state.freeRemaining}:${state.creditBalance}`;
+}
+
 /**
- * Remembers when a clinic dismisses the "0 free left · 0 credits" banner.
- * Automatically clears the dismissal if they later gain credits or free fill-ins.
+ * Remembers when a clinic dismisses the fill-in balance banner.
+ * Dismissal is tied to the current free/credit counts so the banner returns
+ * after the balance changes (e.g. they use a free fill-in or buy a credit).
  */
 export function useDismissedFillInBalanceAlert(
   clinicId: string | null | undefined,
-  needsPurchase: boolean,
+  balanceKey: string | null,
 ) {
-  const [dismissed, setDismissed] = useState(false);
+  const [dismissedKey, setDismissedKey] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!clinicId) {
-      setDismissed(false);
+    if (!clinicId || !balanceKey) {
+      setDismissedKey(null);
       return;
     }
 
     let cancelled = false;
     const key = storageKey(clinicId);
 
-    if (!needsPurchase) {
-      setDismissed(false);
-      void AsyncStorage.removeItem(key).catch(() => {});
-      return;
-    }
-
     void AsyncStorage.getItem(key)
       .then((value) => {
-        if (!cancelled) setDismissed(value === 'true');
+        if (!cancelled) setDismissedKey(value);
       })
       .catch(() => {
-        if (!cancelled) setDismissed(false);
+        if (!cancelled) setDismissedKey(null);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [clinicId, needsPurchase]);
+  }, [balanceKey, clinicId]);
 
   const dismiss = useCallback(() => {
-    setDismissed(true);
-    if (!clinicId) return;
-    void AsyncStorage.setItem(storageKey(clinicId), 'true').catch(() => {});
-  }, [clinicId]);
+    if (!clinicId || !balanceKey) return;
+    setDismissedKey(balanceKey);
+    void AsyncStorage.setItem(storageKey(clinicId), balanceKey).catch(() => {});
+  }, [balanceKey, clinicId]);
+
+  const dismissed = Boolean(balanceKey && dismissedKey === balanceKey);
 
   return { dismissed, dismiss };
 }
