@@ -20,6 +20,7 @@ import { fillInNeedsPurchase } from '@/lib/fillInPostingState';
 import { showConfirmActionSheet } from '@/lib/confirmActionSheet';
 import { getEditShiftRoute, type FillInReturnTarget } from '@/lib/routing';
 import { formatShiftPostRoleTitle } from '@/lib/shiftPostDisplay';
+import { isValidTimeRange } from '@/lib/time';
 import { useTheme, useThemedStyles } from '@/theme';
 
 type ManageAction = {
@@ -90,6 +91,27 @@ export function ShiftPostManageMenu({
   const shiftLabel = formatShiftPostRoleTitle(shift.role_type);
 
   const handleStatusChange = async (status: ShiftPostStatus) => {
+    // A draft saved before times were set can't go live until it has a valid range.
+    if (
+      status === 'live' &&
+      shift.status === 'draft' &&
+      !shift.hours_tbd &&
+      (!shift.start_time || !shift.end_time || !isValidTimeRange(shift.start_time, shift.end_time))
+    ) {
+      Alert.alert(
+        'Add shift times',
+        'Set a start and end time before publishing this fill-in.',
+        [
+          { text: 'Not now', style: 'cancel' },
+          {
+            text: 'Edit fill-in',
+            onPress: () => router.push(getEditShiftRoute(shift.id, returnTo)),
+          },
+        ],
+      );
+      return;
+    }
+
     try {
       // Going live (publishing a draft, reopening) spends a free post or a credit.
       if (status === 'live' && shift.status !== 'live') {

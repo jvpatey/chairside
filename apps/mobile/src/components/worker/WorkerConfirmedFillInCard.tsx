@@ -6,15 +6,15 @@ import {
 } from '@chairside/api';
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
-import { Alert, LayoutAnimation, Text, View } from 'react-native';
+import { LayoutAnimation, Text, View } from 'react-native';
 
+import { CancelFillInSheet } from '@/components/clinic/CancelFillInSheet';
 import { WorkerApplicationStatusBadge } from '@/components/matching/ApplicationStatusBadge';
 import { OnboardingButton } from '@/components/onboarding/OnboardingButton';
 import { ConfirmedContactSection } from '@/components/ui/ConfirmedContactSection';
 import { ExpandableSurfaceCard } from '@/components/ui/ExpandableSurfaceCard';
 import { useApplicationTabBadge } from '@/contexts/ApplicationTabBadgeContext';
 import { useToast } from '@/contexts/ToastContext';
-import { showConfirmActionSheet } from '@/lib/confirmActionSheet';
 import { isPastShiftDate } from '@/lib/fillInFilters';
 import {
   formatShiftPostDateLabel,
@@ -42,6 +42,7 @@ export function WorkerConfirmedFillInCard({
   const [contact, setContact] = useState<ConfirmedFillInClinicContact | null>(null);
   const [contactLoaded, setContactLoaded] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [cancelSheetVisible, setCancelSheetVisible] = useState(false);
 
   const isPast = isPastShiftDate(application.shift_date);
   const dateLabel = formatShiftPostDateLabel(application.shift_date);
@@ -114,29 +115,19 @@ export function WorkerConfirmedFillInCard({
 
   const handleCancelShift = () => {
     if (isCancelling) return;
-    showConfirmActionSheet({
-      title: 'Cancel confirmed shift?',
-      message:
-        'This cancels your confirmed fill-in. The clinic will be notified and the shift may reopen for other candidates.',
-      confirmLabel: 'Cancel shift',
-      destructive: true,
-      onConfirm: async () => {
-        setIsCancelling(true);
-        try {
-          await cancelConfirmedFillIn(application.id);
-          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          showToast('Your confirmed fill-in has been cancelled.', 'success');
-          onUpdated?.();
-        } catch (error) {
-          Alert.alert(
-            'Could not cancel shift',
-            error instanceof Error ? error.message : 'Please try again.',
-          );
-        } finally {
-          setIsCancelling(false);
-        }
-      },
-    });
+    setCancelSheetVisible(true);
+  };
+
+  const handleSubmitCancelShift = async (message: string) => {
+    setIsCancelling(true);
+    try {
+      await cancelConfirmedFillIn(application.id, { message });
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      showToast('Your confirmed fill-in has been cancelled.', 'success');
+      onUpdated?.();
+    } finally {
+      setIsCancelling(false);
+    }
   };
 
   const header = (
@@ -164,34 +155,44 @@ export function WorkerConfirmedFillInCard({
   );
 
   return (
-    <ExpandableSurfaceCard
-      header={header}
-      expanded={expanded}
-      onToggleExpand={toggleExpanded}
-      variant={embedded ? 'inner' : 'default'}
-      accent="primary">
-      <ConfirmedContactSection
-        message={
-          isPast
-            ? 'Contact the clinic directly if you have any questions.'
-            : 'You’re confirmed — contact the clinic directly if you have any questions.'
-        }
-        phone={contact?.phone}
-        email={contact?.email}
-        contactName={contact?.contactName}
-        address={address}
-        isLoading={!contactLoaded}
+    <>
+      <ExpandableSurfaceCard
+        header={header}
+        expanded={expanded}
+        onToggleExpand={toggleExpanded}
+        variant={embedded ? 'inner' : 'default'}
+        accent="primary">
+        <ConfirmedContactSection
+          message={
+            isPast
+              ? 'Contact the clinic directly if you have any questions.'
+              : 'You’re confirmed — contact the clinic directly if you have any questions.'
+          }
+          phone={contact?.phone}
+          email={contact?.email}
+          contactName={contact?.contactName}
+          address={address}
+          isLoading={!contactLoaded}
+        />
+        <View style={styles.actions}>
+          {!isPast ? (
+            <OnboardingButton
+              label={isCancelling ? 'Cancelling…' : 'Cancel shift'}
+              variant="destructive"
+              disabled={isCancelling}
+              onPress={handleCancelShift}
+            />
+          ) : null}
+        </View>
+      </ExpandableSurfaceCard>
+
+      <CancelFillInSheet
+        visible={cancelSheetVisible}
+        workerName={application.clinic_name}
+        mode="worker_cancel"
+        onClose={() => setCancelSheetVisible(false)}
+        onSubmit={handleSubmitCancelShift}
       />
-      <View style={styles.actions}>
-        {!isPast ? (
-          <OnboardingButton
-            label={isCancelling ? 'Cancelling…' : 'Cancel shift'}
-            variant="destructive"
-            disabled={isCancelling}
-            onPress={handleCancelShift}
-          />
-        ) : null}
-      </View>
-    </ExpandableSurfaceCard>
+    </>
   );
 }

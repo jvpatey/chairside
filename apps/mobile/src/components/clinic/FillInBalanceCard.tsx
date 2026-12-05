@@ -1,6 +1,6 @@
 import type { FillInPricingState } from '@chairside/api';
 import { Ionicons } from '@expo/vector-icons';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { OnboardingButton } from '@/components/onboarding/OnboardingButton';
 import { FILL_IN_PRICE_LABEL, fillInNeedsPurchase, getFillInBalanceLine } from '@/lib/fillInPostingState';
@@ -13,6 +13,8 @@ type FillInBalanceCardProps = {
   canBuy: boolean;
   buying: boolean;
   onBuy: () => void;
+  /** Optional dismiss handler for the alert banner. */
+  onDismiss?: () => void;
   /**
    * Phone layout: while the clinic still has fill-ins to spend, show just a one-line caption
    * instead of a full banner. The full card returns when a purchase is needed.
@@ -30,6 +32,7 @@ export function FillInBalanceCard({
   canBuy,
   buying,
   onBuy,
+  onDismiss,
   compact = false,
 }: FillInBalanceCardProps) {
   const { colors } = useTheme();
@@ -63,6 +66,11 @@ export function FillInBalanceCard({
       fontWeight: '600' as const,
       color: colors.labelPrimary,
     },
+    dismissButton: {
+      padding: 4,
+      marginRight: -4,
+      marginTop: -2,
+    },
     message: {
       fontSize: 14,
       lineHeight: 20,
@@ -84,6 +92,16 @@ export function FillInBalanceCard({
       <View style={styles.balanceRow}>
         <Ionicons name="ticket-outline" size={18} color={colors.secondary} />
         <Text style={styles.balance}>{getFillInBalanceLine(state)}</Text>
+        {onDismiss ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss credits alert"
+            hitSlop={8}
+            onPress={onDismiss}
+            style={({ pressed }) => [styles.dismissButton, pressed && { opacity: 0.6 }]}>
+            <Ionicons name="close" size={18} color={colors.labelSecondary} />
+          </Pressable>
+        ) : null}
       </View>
       {needsPurchase ? (
         <>

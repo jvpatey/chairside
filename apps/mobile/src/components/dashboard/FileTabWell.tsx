@@ -60,6 +60,8 @@ type FileTabWellProps<T extends string = string> = {
   fillHeight?: boolean;
   /** When false, icon tabs stay equal width instead of expanding the selected tab. */
   expandSelectedTab?: boolean;
+  /** Inline tabs: 'soft' tints the selected tab instead of a solid accent fill. */
+  selectedTone?: 'solid' | 'soft';
   /** Optional fourth tab e.g. Insights — rendered muted when locked */
   lockedTab?: T;
   onLockedTabPress?: () => void;
@@ -76,6 +78,7 @@ export function FileTabWell<T extends string = string>({
   tabsOnly = false,
   fillHeight = false,
   expandSelectedTab = true,
+  selectedTone = 'solid',
   lockedTab,
   onLockedTabPress,
 }: FileTabWellProps<T>) {
@@ -304,7 +307,9 @@ export function FileTabWell<T extends string = string>({
         const isSelected = selected === tab.value;
         const isLocked = lockedTab === tab.value;
         const accent = tab.accent ?? 'primary';
-        const { accentColor, accentOn } = resolveFileTabAccentColors(colors, accent);
+        const { accentColor, accentSubtle, accentOn } = resolveFileTabAccentColors(colors, accent);
+        const softSelected = isSelected && selectedTone === 'soft';
+        const selectedFg = softSelected ? accentColor : accentOn;
 
         return (
           <Pressable
@@ -315,7 +320,7 @@ export function FileTabWell<T extends string = string>({
             onPress={() => handleSelect(tab.value, isLocked)}
             style={({ pressed, hovered }) => [
               styles.inlineTab,
-              isSelected && { backgroundColor: accentColor },
+              isSelected && { backgroundColor: softSelected ? accentSubtle : accentColor },
               isLocked && styles.inlineTabLocked,
               !isSelected && isWeb && hovered && !pressed && styles.inlineTabHovered,
               isSelected && isWeb && hovered && !pressed && styles.inlineTabSelectedHovered,
@@ -326,17 +331,17 @@ export function FileTabWell<T extends string = string>({
               <Ionicons
                 name={tab.icon}
                 size={14}
-                color={isSelected ? accentOn : colors.labelSecondary}
+                color={isSelected ? selectedFg : colors.labelSecondary}
               />
             ) : null}
-            <Text style={[styles.inlineTabLabel, isSelected && { color: accentOn }]}>
+            <Text style={[styles.inlineTabLabel, isSelected && { color: selectedFg }]}>
               {tab.label}
             </Text>
             {tab.count != null ? (
               <Text
                 style={[
                   styles.inlineTabCount,
-                  isSelected && { color: accentOn, opacity: 0.85 },
+                  isSelected && { color: selectedFg, opacity: 0.85 },
                 ]}>
                 {tab.count}
               </Text>

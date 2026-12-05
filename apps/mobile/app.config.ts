@@ -19,7 +19,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ios: {
       ...base.ios,
       bundleIdentifier: base.ios?.bundleIdentifier ?? 'com.chairside.app',
-      associatedDomains: ['applinks:chairside.app'],
+      associatedDomains: ['applinks:chairside.app', 'applinks:chairsidedental.app'],
       entitlements: {
         ...(typeof base.ios?.entitlements === 'object' ? base.ios.entitlements : {}),
         'aps-environment': apsEnvironment,
@@ -67,6 +67,17 @@ export default ({ config }: ConfigContext): ExpoConfig => {
               host: 'chairside.app',
               pathPrefix: '/a',
             },
+          ],
+        },
+        // SMS listing + decision links (APP_WEB_BASE_URL fallback host).
+        {
+          action: 'VIEW',
+          autoVerify: true,
+          category: ['BROWSABLE', 'DEFAULT'],
+          data: [
+            { scheme: 'https', host: 'chairsidedental.app', pathPrefix: '/f' },
+            { scheme: 'https', host: 'chairsidedental.app', pathPrefix: '/j' },
+            { scheme: 'https', host: 'chairsidedental.app', pathPrefix: '/a' },
           ],
         },
       ],

@@ -14,6 +14,7 @@ import {
   getWorkerApplicationPostingReturnOptions,
   getWorkerJobDetailRoute,
   getWorkerShiftDetailRoute,
+  WORKER_PAST_FILLINS,
   type WorkerApplicationReturnTarget,
   type WorkerShiftReturnTarget,
 } from '@/lib/routing';
@@ -76,10 +77,14 @@ export function WorkerApplicationDetailPane({
         onClose?.();
         return;
       }
-      if (row.post_type === 'shift' && row.shift_post_id) {
-        // Fill-in requests (pending, confirmed, or closed) live on the fill-in page itself.
+      if (row.post_type === 'shift') {
+        // Fill-in requests (pending, confirmed, or closed/deleted) live in Fill-ins, not the job application screen.
         await markApplicationSeen(row.id);
-        router.replace(getWorkerShiftDetailRoute(row.shift_post_id, getShiftReturnTarget(returnTo)));
+        router.replace(
+          row.shift_post_id
+            ? getWorkerShiftDetailRoute(row.shift_post_id, getShiftReturnTarget(returnTo))
+            : WORKER_PAST_FILLINS,
+        );
         return;
       }
 

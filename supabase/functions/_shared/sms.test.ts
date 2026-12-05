@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
 import {
   buildClinicCoverRequestSms,
+  buildClinicFillInCancelledSms,
   buildFillInDecisionSms,
   buildFillInSms,
   buildOutreachSms,
@@ -342,4 +343,69 @@ Deno.test('clinic cover-request SMS without a reply code keeps the link-only cop
     decisionUrl: 'https://chairside.app/a/11111111-2222-3333-4444-555555555555?src=sms&t=abc123',
   });
   assertStringIncludes(sms, 'Accept or decline:');
+});
+
+Deno.test('fill-in decision SMS supports cancelled and removed with reason', () => {
+  const url = 'https://chairside.app/a/11111111-2222-3333-4444-555555555555?src=sms';
+  const cancelled = buildFillInDecisionSms({
+    outcome: 'cancelled',
+    clinicName: 'Bayview Dental',
+    shiftDate: '2026-09-27',
+    startTime: '08:00',
+    endTime: '16:00',
+    reason: 'Schedule changed.',
+    detailsUrl: url,
+  });
+  assertEquals(
+    cancelled,
+    `Chairside: Bayview Dental cancelled your fill-in for Sep 27, 8 AM-4 PM (Schedule changed). ${url}`,
+  );
+  assert(gsmLength(cancelled) <= SMS_TWO_SEGMENT_LIMIT);
+  assert(isGsmOnly(cancelled));
+
+  const removed = buildFillInDecisionSms({
+    outcome: 'removed',
+    clinicName: 'Bayview Dental',
+    shiftDate: '2026-09-27',
+    startTime: '08:00',
+    endTime: '16:00',
+    reason: 'Covered internally — team member returned',
+  });
+  assertEquals(
+    removed,
+    'Chairside: Bayview Dental removed your fill-in for Sep 27, 8 AM-4 PM (Covered internally - team member returned).',
+  );
+  assert(gsmLength(removed) <= SMS_SEGMENT_LIMIT);
+  assert(isGsmOnly(removed));
+});
+
+Deno.test('clinic fill-in cancelled SMS includes worker, schedule, reason, and reopened copy', () => {
+  const url = 'https://chairside.app/a/11111111-2222-3333-4444-555555555555?src=sms';
+  const withReason = buildClinicFillInCancelledSms({
+    workerName: 'Alex Chen',
+    shiftDate: '2026-09-27',
+    startTime: '08:00',
+    endTime: '16:00',
+    reason: 'Feeling unwell',
+    detailsUrl: url,
+  });
+  assertEquals(
+    withReason,
+    `Chairside: Alex Chen cancelled your fill-in for Sep 27, 8 AM-4 PM (Feeling unwell). Your shift is live again. ${url}`,
+  );
+  assert(gsmLength(withReason) <= SMS_TWO_SEGMENT_LIMIT);
+  assert(isGsmOnly(withReason));
+
+  const noReason = buildClinicFillInCancelledSms({
+    workerName: 'Alex Chen',
+    shiftDate: '2026-09-27',
+    startTime: '08:00',
+    endTime: '16:00',
+  });
+  assertEquals(
+    noReason,
+    'Chairside: Alex Chen cancelled your fill-in for Sep 27, 8 AM-4 PM. Your shift is live again.',
+  );
+  assert(gsmLength(noReason) <= SMS_SEGMENT_LIMIT);
+  assert(isGsmOnly(noReason));
 });

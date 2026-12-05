@@ -13,9 +13,11 @@ import {
 } from '../_shared/smsAllowlist.ts';
 import {
   buildClinicCoverRequestSms,
+  buildClinicFillInCancelledSms,
   buildFillInDecisionSms,
   buildFillInSms,
   buildOutreachSms,
+  formatShiftDetailsForSms,
   formatTime12h,
   smsSegmentCount,
   toGsmSafeSms,
@@ -65,6 +67,7 @@ const PINGRAM_TYPES = {
   applicationRejected: 'application_rejected',
   applicationHired: 'application_hired',
   fillInPosted: 'fill_in_posted',
+  fillInCancelledByWorker: 'fill_in_cancelled_by_worker',
   jobPosted: 'job_posted',
   jobUpdated: 'job_updated',
   fillInUpdated: 'fill_in_updated',
@@ -870,6 +873,13 @@ async function handleMessageInsert(
   }
 }
 
+function formatNotificationReason(reason: string | null | undefined, max = 140): string | null {
+  const cleaned = reason?.replace(/\s+/g, ' ').trim();
+  if (!cleaned) return null;
+  if (cleaned.length <= max) return cleaned;
+  return `${cleaned.slice(0, max - 1).trimEnd()}…`;
+}
+
 async function sendWorkerStatusNotification(
   supabase: ReturnType<typeof createClient>,
   pingramKey: string,
@@ -879,7 +889,9 @@ async function sendWorkerStatusNotification(
 ) {
   const workerId = application.worker_id as string;
   const applicationId = application.id as string;
-  const isShift = Boolean(application.shift_post_id);
+  const isShift = Boolean(
+    application.shift_post_id || (!application.job_post_id && application.shift_date),
+  );
   const typeMap: Record<string, { pingramType: string; title: string; message: string }> = {
     reviewed: {
       pingramType: PINGRAM_TYPES.applicationReviewed,
@@ -959,41 +971,6 @@ async function sendWorkerStatusNotification(
   if (!template) return;
 
   let notification = template;
-
-  if (status === 'rejected' && isShift) {
-    const closedBy = application.status_closed_by as string | null;
-    const statusNote = application.status_note as string | null;
-    if (closedBy === 'clinic_deleted') {
-      notification = {
-        pingramType: PINGRAM_TYPES.applicationRejected,
-        title: 'Fill-in removed',
-        message: 'A clinic removed a confirmed fill-in you were scheduled for.',
-      };
-    } else if (closedBy === 'clinic' && statusNote) {
-      notification = {
-        pingramType: PINGRAM_TYPES.applicationRejected,
-        title: 'Fill-in cancelled',
-        message: 'A clinic cancelled your confirmed fill-in.',
-      };
-    }
-
-    const shiftPostId = application.shift_post_id as string | null;
-    if (shiftPostId) {
-      const { data: shift } = await supabase
-        .from('shift_posts')
-        .select('status')
-        .eq('id', shiftPostId)
-        .maybeSingle();
-      if (shift?.status === 'filled') {
-        notification = {
-          pingramType: PINGRAM_TYPES.applicationRejected,
-          title: 'Cover request update',
-          message: 'This fill-in has been covered by another applicant.',
-        };
-      }
-    }
-  }
-
   const idempotencyKey = `${notification.pingramType}:${applicationId}:${status}`;
   const applicationUrl = buildApplicationUrl(applicationId);
   const deepLink = applicationUrl;
@@ -1013,11 +990,12 @@ async function sendWorkerStatusNotification(
         ? normalizeE164((worker.phone as string | null | undefined) ?? null)
         : null;
 
-    let clinicName = 'A clinic';
-    let shiftDate: string | null = null;
-    let startTime: string | null = null;
-    let endTime: string | null = null;
+    let clinicName = ((application.clinic_name as string | null | undefined) ?? '').trim() || 'A clinic';
+    let shiftDate = (application.shift_date as string | null | undefined) ?? null;
+    let startTime = (application.shift_start_time as string | null | undefined) ?? null;
+    let endTime = (application.shift_end_time as string | null | undefined) ?? null;
     let hoursTbd = false;
+    let shiftStatus: string | null = null;
     const shiftPostId = application.shift_post_id as string | null;
     if (shiftPostId) {
       const { data: shift } = await supabase
@@ -1025,27 +1003,57 @@ async function sendWorkerStatusNotification(
         .select('clinic_id, shift_date, start_time, end_time, hours_tbd, status')
         .eq('id', shiftPostId)
         .maybeSingle();
-      shiftDate = (shift?.shift_date as string | null | undefined) ?? null;
-      startTime = (shift?.start_time as string | null | undefined) ?? null;
-      endTime = (shift?.end_time as string | null | undefined) ?? null;
-      hoursTbd = shift?.hours_tbd === true;
-      const clinicId = shift?.clinic_id as string | null | undefined;
-      if (clinicId) {
-        const { data: clinic } = await supabase
-          .from('clinic_profiles')
-          .select('clinic_name')
-          .eq('id', clinicId)
-          .maybeSingle();
-        clinicName = clinic?.clinic_name?.trim() || 'A clinic';
+      if (shift) {
+        shiftDate = (shift.shift_date as string | null | undefined) ?? shiftDate;
+        startTime = (shift.start_time as string | null | undefined) ?? startTime;
+        endTime = (shift.end_time as string | null | undefined) ?? endTime;
+        hoursTbd = shift.hours_tbd === true;
+        shiftStatus = (shift.status as string | null | undefined) ?? null;
+        const clinicId = shift.clinic_id as string | null | undefined;
+        if (clinicId) {
+          const { data: clinic } = await supabase
+            .from('clinic_profiles')
+            .select('clinic_name')
+            .eq('id', clinicId)
+            .maybeSingle();
+          clinicName = clinic?.clinic_name?.trim() || clinicName;
+        }
       }
     }
 
-    let outcome: 'accepted' | 'declined' | 'filled' = 'declined';
+    const closedBy = application.status_closed_by as string | null;
+    const statusNote = application.status_note as string | null;
+    const reasonText = formatNotificationReason(statusNote);
+    const details = formatShiftDetailsForSms({ shiftDate, startTime, endTime, hoursTbd });
+
+    let outcome: 'accepted' | 'declined' | 'filled' | 'cancelled' | 'removed' = 'declined';
     if (status === 'hired' || status === 'selected') {
       outcome = 'accepted';
-    } else if (notification.title === 'Cover request update' &&
-      notification.message.includes('covered by another')) {
+    } else if (closedBy === 'clinic_deleted') {
+      outcome = 'removed';
+      notification = {
+        pingramType: PINGRAM_TYPES.applicationRejected,
+        title: 'Fill-in removed',
+        message: reasonText
+          ? `${clinicName} removed your confirmed fill-in (${details}). Reason: ${reasonText}`
+          : `${clinicName} removed your confirmed fill-in (${details}).`,
+      };
+    } else if (closedBy === 'clinic') {
+      outcome = 'cancelled';
+      notification = {
+        pingramType: PINGRAM_TYPES.applicationRejected,
+        title: 'Fill-in cancelled',
+        message: reasonText
+          ? `${clinicName} cancelled your confirmed fill-in (${details}). Reason: ${reasonText}`
+          : `${clinicName} cancelled your confirmed fill-in (${details}).`,
+      };
+    } else if (shiftStatus === 'filled') {
       outcome = 'filled';
+      notification = {
+        pingramType: PINGRAM_TYPES.applicationRejected,
+        title: 'Cover request update',
+        message: 'This fill-in has been covered by another applicant.',
+      };
     }
 
     smsMessage = buildFillInDecisionSms({
@@ -1055,7 +1063,8 @@ async function sendWorkerStatusNotification(
       startTime,
       endTime,
       hoursTbd,
-      detailsUrl: outcome === 'accepted' || outcome === 'declined' ? applicationUrl : null,
+      reason: outcome === 'cancelled' || outcome === 'removed' ? statusNote : null,
+      detailsUrl: outcome === 'filled' ? null : applicationUrl,
     });
     includeSms = Boolean(workerPhone && smsMessage);
   }
@@ -1142,6 +1151,98 @@ async function sendClinicApplicationNotification(
         );
       },
     );
+  }
+}
+
+async function sendClinicFillInCancelledNotification(
+  supabase: ReturnType<typeof createClient>,
+  pingramKey: string,
+  pingramBase: string,
+  application: Record<string, unknown>,
+) {
+  const clinicId = await getApplicationClinicId(supabase, application);
+  if (!clinicId) return;
+
+  const recipientIds = await listClinicAlertRecipientUserIds(supabase, clinicId);
+  if (recipientIds.length === 0) return;
+
+  const applicationId = application.id as string;
+  const shiftPostId = application.shift_post_id as string | null;
+  const workerName = (application.worker_display_name as string | null)?.trim() || 'A candidate';
+  const statusNote = application.status_note as string | null;
+  const reasonText = formatNotificationReason(statusNote);
+  const applicationUrl = buildApplicationUrl(applicationId);
+
+  let shiftDate = (application.shift_date as string | null | undefined) ?? null;
+  let startTime = (application.shift_start_time as string | null | undefined) ?? null;
+  let endTime = (application.shift_end_time as string | null | undefined) ?? null;
+  let hoursTbd = false;
+
+  const [{ data: clinic }, shiftResult] = await Promise.all([
+    supabase.from('clinic_profiles').select('phone').eq('id', clinicId).maybeSingle(),
+    shiftPostId
+      ? supabase
+          .from('shift_posts')
+          .select('shift_date, start_time, end_time, hours_tbd')
+          .eq('id', shiftPostId)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+
+  if (shiftResult.data) {
+    shiftDate = (shiftResult.data.shift_date as string | null | undefined) ?? shiftDate;
+    startTime = (shiftResult.data.start_time as string | null | undefined) ?? startTime;
+    endTime = (shiftResult.data.end_time as string | null | undefined) ?? endTime;
+    hoursTbd = shiftResult.data.hours_tbd === true;
+  }
+
+  const details = formatShiftDetailsForSms({ shiftDate, startTime, endTime, hoursTbd });
+  const title = 'Fill-in cancelled';
+  const message = reasonText
+    ? `${workerName} cancelled your confirmed fill-in (${details}). Reason: ${reasonText} The shift has been reopened.`
+    : `${workerName} cancelled your confirmed fill-in (${details}). The shift has been reopened.`;
+
+  const clinicSmsPhone = normalizeE164((clinic?.phone as string | null | undefined) ?? null);
+  const clinicSmsMessage = buildClinicFillInCancelledSms({
+    workerName,
+    shiftDate,
+    startTime,
+    endTime,
+    hoursTbd,
+    reason: statusNote,
+    detailsUrl: applicationUrl,
+  });
+
+  let clinicSmsSent = false;
+  for (const recipientId of recipientIds) {
+    const idempotencyKey = `${PINGRAM_TYPES.fillInCancelledByWorker}:${applicationId}:${recipientId}`;
+    const includePush = await isPushEnabledForUser(
+      supabase,
+      recipientId,
+      NOTIFICATION_PREFERENCE_CATEGORIES.applicationsInterviews,
+    );
+    const sendClinicSms = Boolean(!clinicSmsSent && clinicSmsPhone && clinicSmsMessage);
+
+    await withIdempotentDispatch(
+      supabase,
+      idempotencyKey,
+      'clinic_fill_in_cancelled_by_worker',
+      async () => {
+        await sendUserAlert(supabase, pingramKey, pingramBase, {
+          type: PINGRAM_TYPES.fillInCancelledByWorker,
+          userId: recipientId,
+          phone: sendClinicSms ? clinicSmsPhone : undefined,
+          title,
+          message,
+          deepLink: applicationUrl,
+          secondaryId: idempotencyKey,
+          includePush,
+          includeSms: sendClinicSms,
+          smsMessage: sendClinicSms ? clinicSmsMessage : undefined,
+        });
+      },
+    );
+    if (sendClinicSms) clinicSmsSent = true;
   }
 }
 
@@ -1435,6 +1536,19 @@ async function handleApplicationUpdate(
 
   if (newStatus === 'interview_offered') {
     await sendWorkerStatusNotification(supabase, pingramKey, pingramBase, record, newStatus);
+    return;
+  }
+
+  const isShiftRecord = Boolean(
+    record.shift_post_id || (!record.job_post_id && record.shift_date),
+  );
+  if (
+    isShiftRecord &&
+    oldStatus === 'hired' &&
+    newStatus === 'rejected' &&
+    record.status_closed_by === 'worker'
+  ) {
+    await sendClinicFillInCancelledNotification(supabase, pingramKey, pingramBase, record);
     return;
   }
 

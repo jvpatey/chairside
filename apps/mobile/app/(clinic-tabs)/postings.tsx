@@ -327,6 +327,7 @@ export default function ClinicPostingsScreen() {
               description="Publish a new opening"
               icon="briefcase-outline"
               variant="primary"
+              solid
               dimmed={roleLimitReached}
               onPress={handlePostRolePress}
             />

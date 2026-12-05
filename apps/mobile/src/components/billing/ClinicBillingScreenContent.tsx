@@ -1,4 +1,4 @@
-import { FILL_IN_PRICE_CAD } from '@chairside/config';
+import { FILL_IN_FREE_POSTS_PER_CLINIC, FILL_IN_PRICE_CAD } from '@chairside/config';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
@@ -447,7 +447,7 @@ export function ClinicBillingScreenContent() {
       icon: 'sparkles-outline',
       accent: 'tertiary',
       title: 'Free to get started',
-      description: `Your first ${fillInPricing?.freeAllowance ?? 2} fill-in posts are free${perLocation}. Drafts are always free.`,
+      description: `Your first ${fillInPricing?.freeAllowance ?? FILL_IN_FREE_POSTS_PER_CLINIC} fill-in posts are free${perLocation}. Drafts are always free.`,
     },
     {
       icon: 'flash-outline',

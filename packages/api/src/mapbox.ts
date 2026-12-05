@@ -64,7 +64,34 @@ export function parseMapboxFeature(feature: MapboxFeature): ParsedAddress {
   };
 }
 
-export async function searchAddresses(query: string): Promise<AddressSuggestion[]> {
+/** A city/town result from place search (worker home-base picker). */
+export type ParsedPlace = {
+  city: string;
+  province: string;
+  latitude: number;
+  longitude: number;
+  formatted: string;
+};
+
+export function parseMapboxPlace(feature: MapboxFeature): ParsedPlace {
+  const city =
+    feature.text?.trim() || (feature.place_name.split(',')[0]?.trim() ?? '');
+  const [longitude, latitude] = feature.center;
+
+  return {
+    city,
+    province: getRegionCode(feature),
+    latitude,
+    longitude,
+    formatted: feature.place_name,
+  };
+}
+
+async function fetchMapboxFeatures(
+  query: string,
+  types: string,
+  bbox?: string,
+): Promise<AddressSuggestion[]> {
   const token = process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN;
   const trimmed = query.trim();
 
@@ -77,8 +104,11 @@ export async function searchAddresses(query: string): Promise<AddressSuggestion[
   );
   url.searchParams.set('access_token', token);
   url.searchParams.set('country', 'ca');
-  url.searchParams.set('types', 'address');
+  url.searchParams.set('types', types);
   url.searchParams.set('proximity', '-63.5752,44.6488');
+  if (bbox) {
+    url.searchParams.set('bbox', bbox);
+  }
   url.searchParams.set('limit', '5');
 
   const response = await fetch(url.toString());
@@ -92,4 +122,13 @@ export async function searchAddresses(query: string): Promise<AddressSuggestion[
     label: feature.place_name,
     feature,
   }));
+}
+
+export async function searchAddresses(query: string): Promise<AddressSuggestion[]> {
+  return fetchMapboxFeatures(query, 'address');
+}
+
+/** City/town search for home-base pickers, limited to the Atlantic service area. */
+export async function searchPlaces(query: string): Promise<AddressSuggestion[]> {
+  return fetchMapboxFeatures(query, 'place,locality', '-71,43,-52,52');
 }

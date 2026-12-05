@@ -21,7 +21,6 @@ import { DashboardErrorBanner } from '@/components/dashboard/DashboardErrorBanne
 import { DashboardHero } from '@/components/dashboard/DashboardHero';
 import { DashboardLoadingShell } from '@/components/dashboard/DashboardLoadingShell';
 import { DashboardNeedsAttention } from '@/components/dashboard/DashboardNeedsAttention';
-import { DashboardQuickActionsRow } from '@/components/dashboard/DashboardQuickActionsRow';
 import { DashboardScreen } from '@/components/dashboard/DashboardScreen';
 import { FadeInSection } from '@/components/dashboard/FadeInSection';
 import { ClinicNearbyToggle, type ClinicListingScope } from '@/components/clinic/ClinicNearbyToggle';
@@ -53,7 +52,6 @@ import {
   filterAndSortLiveShifts,
 } from '@/lib/workerBrowseFilters';
 import {
-  getWorkerFillInAvailabilityRoute,
   WORKER_APPLICATIONS,
   WORKER_OPEN_FILLINS,
   WORKER_PENDING_FILLINS,
@@ -309,31 +307,9 @@ export default function WorkerDashboardScreen() {
           </FadeInSection>
         ) : null
       }
-      quickActions={
-        isTablet ? null : (
-          <FadeInSection delayMs={100}>
-            <DashboardQuickActionsRow
-              actions={[
-                {
-                  label: 'My fill-ins',
-                  description: 'Requests & confirmed',
-                  icon: FILL_IN_ICON.outline,
-                  variant: 'primary',
-                  onPress: () => router.push(WORKER_PENDING_FILLINS),
-                },
-                {
-                  label: 'Text alerts',
-                  description: smsStatus.smsActive ? 'On' : 'Set up',
-                  icon: 'chatbubble-ellipses-outline',
-                  variant: 'primary',
-                  onPress: () =>
-                    router.push(getWorkerFillInAvailabilityRoute('profile')),
-                },
-              ]}
-            />
-          </FadeInSection>
-        )
-      }
+      // No quick-action tiles here: "My fill-ins" duplicated the Fill-ins tab and
+      // "Text alerts" duplicated the header badge + alerts nudge. The feed below
+      // (with its My fill-ins / Nearby toggle) is the home's one job.
       workspace={
         <FadeInSection delayMs={120}>
           <View style={feedStyles.feedStack}>
@@ -345,6 +321,7 @@ export default function WorkerDashboardScreen() {
                   mineLabel="My fill-ins"
                   otherLabel="Nearby"
                   accent="primary"
+                  fullWidth
                 />
                 <FadeSwap swapKey={listScope}>
                   {listScope === 'nearby' ? nearbySection : myFillInsSection}

@@ -97,7 +97,13 @@ function truncateName(name: string, max = SMS_CLINIC_NAME_MAX): string {
   return `${trimmed.slice(0, max - 3).trimEnd()}...`;
 }
 
-function shiftDetails(input: {
+function formatReasonForSms(reason: string | null | undefined, max = 60): string | null {
+  const cleaned = reason?.replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, '');
+  if (!cleaned) return null;
+  return truncateName(cleaned, max);
+}
+
+export function formatShiftDetailsForSms(input: {
   shiftDate?: string | null;
   startTime?: string | null;
   endTime?: string | null;
@@ -111,6 +117,8 @@ function shiftDetails(input: {
   const parts = [date, range].filter(Boolean);
   return parts.length > 0 ? parts.join(', ') : 'schedule TBD';
 }
+
+const shiftDetails = formatShiftDetailsForSms;
 
 /**
  * Fill-in alert SMS. Drops location, then compensation, then shortens the clinic name to fit.
@@ -253,19 +261,41 @@ export function buildClinicCoverRequestSms(input: {
   );
 }
 
-/** Worker SMS for fill-in accept / decline / filled outcomes. */
+/** Worker SMS for fill-in accept / decline / filled / cancelled / removed outcomes. */
 export function buildFillInDecisionSms(input: {
-  outcome: 'accepted' | 'declined' | 'filled';
+  outcome: 'accepted' | 'declined' | 'filled' | 'cancelled' | 'removed';
   clinicName: string;
   shiftDate?: string | null;
   startTime?: string | null;
   endTime?: string | null;
   hoursTbd?: boolean | null;
+  reason?: string | null;
   detailsUrl?: string | null;
 }): string {
   const details = shiftDetails(input);
   const clinic = input.clinicName.trim() || 'A clinic';
   const url = input.detailsUrl?.trim() || null;
+  const reason = formatReasonForSms(input.reason);
+  const maxLength = url ? SMS_TWO_SEGMENT_LIMIT : SMS_SEGMENT_LIMIT;
+
+  if (input.outcome === 'cancelled' || input.outcome === 'removed') {
+    const verb = input.outcome === 'removed' ? 'removed' : 'cancelled';
+    const build = (clinicName: string, withReason: boolean, withUrl: boolean) => {
+      const reasonPart = withReason && reason ? ` (${reason})` : '';
+      const urlPart = withUrl && url ? ` ${url}` : '';
+      return `Chairside: ${clinicName} ${verb} your fill-in for ${details}${reasonPart}.${urlPart}`;
+    };
+    return fitSms(
+      [
+        build(clinic, true, true),
+        build(truncateName(clinic, 28), true, true),
+        build(clinic, false, true),
+        build(truncateName(clinic, 28), false, true),
+        build(truncateName(clinic, 24), false, false),
+      ],
+      maxLength,
+    );
+  }
 
   let body: (clinicName: string) => string;
   if (input.outcome === 'accepted') {
@@ -283,8 +313,39 @@ export function buildFillInDecisionSms(input: {
         : `Chairside: ${clinicName} declined your cover request for ${details}.`;
   }
 
+  return fitSms([body(clinic), body(truncateName(clinic))], maxLength);
+}
+
+/** Clinic SMS when a confirmed worker cancels a fill-in (shift reopens). */
+export function buildClinicFillInCancelledSms(input: {
+  workerName: string;
+  shiftDate?: string | null;
+  startTime?: string | null;
+  endTime?: string | null;
+  hoursTbd?: boolean | null;
+  reason?: string | null;
+  detailsUrl?: string | null;
+}): string {
+  const details = shiftDetails(input);
+  const worker = input.workerName.trim() || 'A candidate';
+  const url = input.detailsUrl?.trim() || null;
+  const reason = formatReasonForSms(input.reason);
+  const maxLength = url ? SMS_TWO_SEGMENT_LIMIT : SMS_SEGMENT_LIMIT;
+
+  const build = (name: string, withReason: boolean, withUrl: boolean) => {
+    const reasonPart = withReason && reason ? ` (${reason})` : '';
+    const urlPart = withUrl && url ? ` ${url}` : '';
+    return `Chairside: ${name} cancelled your fill-in for ${details}${reasonPart}. Your shift is live again.${urlPart}`;
+  };
+
   return fitSms(
-    [body(clinic), body(truncateName(clinic))],
-    url ? SMS_TWO_SEGMENT_LIMIT : SMS_SEGMENT_LIMIT,
+    [
+      build(worker, true, true),
+      build(truncateName(worker, 24), true, true),
+      build(worker, false, true),
+      build(truncateName(worker, 24), false, true),
+      build(truncateName(worker, 24), false, false),
+    ],
+    maxLength,
   );
 }

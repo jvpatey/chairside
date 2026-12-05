@@ -94,13 +94,11 @@ export async function uploadClinicLogoFromBase64(
     await supabase.storage.from(LOGO_BUCKET).remove([existingStoragePath]);
   }
 
-  const uploadBody =
-    typeof Blob !== 'undefined'
-      ? new Blob(
-          [bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer],
-          { type: normalizedType },
-        )
-      : bytes;
+  // React Native: send an ArrayBuffer (Blob/FormData uploads stall there).
+  const uploadBody = bytes.buffer.slice(
+    bytes.byteOffset,
+    bytes.byteOffset + bytes.byteLength,
+  ) as ArrayBuffer;
 
   const { error: uploadError } = await supabase.storage
     .from(LOGO_BUCKET)
@@ -184,9 +182,14 @@ export async function uploadClinicLocationLogoFromBase64(
     await supabase.storage.from(LOGO_BUCKET).remove([existingStoragePath]);
   }
 
+  const locationUploadBody = bytes.buffer.slice(
+    bytes.byteOffset,
+    bytes.byteOffset + bytes.byteLength,
+  ) as ArrayBuffer;
+
   const { error: uploadError } = await supabase.storage
     .from(LOGO_BUCKET)
-    .upload(storagePath, bytes, {
+    .upload(storagePath, locationUploadBody, {
       upsert: true,
       contentType: normalizedType,
     });

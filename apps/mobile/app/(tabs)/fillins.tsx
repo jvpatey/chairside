@@ -29,7 +29,6 @@ import { WorkerBrowseSearchBar } from '@/components/worker/WorkerBrowseSearchBar
 import { PageLoadingList } from '@/components/ui/PageLoadingState';
 import { FileTabWell } from '@/components/dashboard/FileTabWell';
 import { CoverageCardGrid } from '@/components/dashboard/CoverageCardGrid';
-import { StaggeredList } from '@/components/ui/StaggeredList';
 import { WorkerApplicationListCard } from '@/components/worker/WorkerApplicationListCard';
 import { Screen } from '@/components/ui/Screen';
 import { useApplicationTabBadge } from '@/contexts/ApplicationTabBadgeContext';
@@ -505,7 +504,7 @@ export default function FillInsScreen() {
                 />
               ) : (
                 <View style={styles.applicationGroup}>
-                  <StaggeredList>
+                  <CoverageCardGrid>
                     {upcomingInProgress.map((application) => (
                       <WorkerApplicationListCard
                         key={application.id}
@@ -514,7 +513,7 @@ export default function FillInsScreen() {
                         returnTo="fill-ins-tab"
                       />
                     ))}
-                  </StaggeredList>
+                  </CoverageCardGrid>
                 </View>
               )
             ) : null}
@@ -533,7 +532,7 @@ export default function FillInsScreen() {
               ) : (
                 <View style={styles.applicationGroup}>
                   <DashboardSectionHeader title="Upcoming confirmed" compact />
-                  <StaggeredList>
+                  <CoverageCardGrid>
                     {upcomingConfirmed.map((application) => (
                       <WorkerApplicationListCard
                         key={application.id}
@@ -542,7 +541,7 @@ export default function FillInsScreen() {
                         returnTo="fill-ins-tab"
                       />
                     ))}
-                  </StaggeredList>
+                  </CoverageCardGrid>
                 </View>
               )
             ) : null}
@@ -563,7 +562,7 @@ export default function FillInsScreen() {
                   {cancelledApplications.length > 0 ? (
                     <View style={styles.applicationGroup}>
                       <DashboardSectionHeader title="Cancelled" compact />
-                      <StaggeredList>
+                      <CoverageCardGrid>
                         {cancelledApplications.map((application) => (
                           <WorkerApplicationListCard
                             key={application.id}
@@ -572,13 +571,13 @@ export default function FillInsScreen() {
                             returnTo="fill-ins-tab"
                           />
                         ))}
-                      </StaggeredList>
+                      </CoverageCardGrid>
                     </View>
                   ) : null}
                   {declinedApplications.length > 0 ? (
                     <View style={styles.applicationGroup}>
                       <DashboardSectionHeader title="Declined" compact />
-                      <StaggeredList>
+                      <CoverageCardGrid>
                         {declinedApplications.map((application) => (
                           <WorkerApplicationListCard
                             key={application.id}
@@ -587,13 +586,13 @@ export default function FillInsScreen() {
                             returnTo="fill-ins-tab"
                           />
                         ))}
-                      </StaggeredList>
+                      </CoverageCardGrid>
                     </View>
                   ) : null}
                   {pastConfirmed.length > 0 ? (
                     <View style={styles.applicationGroup}>
                       <DashboardSectionHeader title="Filled in" compact />
-                      <StaggeredList>
+                      <CoverageCardGrid>
                         {pastConfirmed.map((application) => (
                           <WorkerApplicationListCard
                             key={application.id}
@@ -602,13 +601,13 @@ export default function FillInsScreen() {
                             returnTo="fill-ins-tab"
                           />
                         ))}
-                      </StaggeredList>
+                      </CoverageCardGrid>
                     </View>
                   ) : null}
                   {pastInProgress.length > 0 ? (
                     <View style={styles.applicationGroup}>
                       <DashboardSectionHeader title="Expired requests" compact />
-                      <StaggeredList>
+                      <CoverageCardGrid>
                         {pastInProgress.map((application) => (
                           <WorkerApplicationListCard
                             key={application.id}
@@ -617,7 +616,7 @@ export default function FillInsScreen() {
                             returnTo="fill-ins-tab"
                           />
                         ))}
-                      </StaggeredList>
+                      </CoverageCardGrid>
                     </View>
                   ) : null}
                 </>

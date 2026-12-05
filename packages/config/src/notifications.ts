@@ -21,6 +21,7 @@ export const PINGRAM_NOTIFICATION_TYPES = {
   applicationRejected: 'application_rejected',
   applicationHired: 'application_hired',
   fillInPosted: 'fill_in_posted',
+  fillInCancelledByWorker: 'fill_in_cancelled_by_worker',
   jobPosted: 'job_posted',
   jobUpdated: 'job_updated',
   fillInUpdated: 'fill_in_updated',

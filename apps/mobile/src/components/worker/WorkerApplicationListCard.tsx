@@ -74,7 +74,7 @@ export function WorkerApplicationListCard({
     },
   }));
 
-  if (isConfirmedShift && application.shift_post_id) {
+  if (isConfirmedShift) {
     return (
       <WorkerConfirmedFillInCard
         application={application}
@@ -84,7 +84,7 @@ export function WorkerApplicationListCard({
     );
   }
 
-  if (isShift && application.shift_post_id) {
+  if (isShift) {
     return (
       <WorkerShiftApplicationCard
         application={application}

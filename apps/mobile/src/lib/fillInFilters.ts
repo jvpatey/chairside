@@ -4,7 +4,7 @@ import { parseISODate, startOfDay, todayISO } from '@/lib/dates';
 import type { RoleTypeFilter, ShiftDateFilter, ShiftStatusFilter } from '@/lib/postingFilters';
 import { filterShiftPosts } from '@/lib/postingFilters';
 
-export type FillInsListMode = 'active' | 'history';
+export type FillInsListMode = 'active' | 'drafts' | 'history';
 export type FillInsTabMode = 'open' | 'pending' | 'confirmed' | 'history';
 
 const IN_PROGRESS_STATUSES = ['applied', 'reviewed', 'in_progress'] as const;
@@ -148,8 +148,7 @@ export function isHistoryShift(shift: ShiftPost): boolean {
   return (
     isPastShiftDate(shift.shift_date) ||
     shift.status === 'filled' ||
-    shift.status === 'closed' ||
-    shift.status === 'draft'
+    shift.status === 'closed'
   );
 }
 
@@ -164,6 +163,16 @@ export function filterShiftPostsForFillInsListMode(
     return filterShiftPosts(shifts, 'open', roleTypeFilter, 'all').filter((shift) =>
       isTodayOrUpcomingShiftDate(shift.shift_date),
     );
+  }
+
+  if (mode === 'drafts') {
+    // Work in progress: most recently edited first, regardless of shift date.
+    return filterShiftPosts(shifts, 'all', roleTypeFilter, 'all')
+      .filter((shift) => shift.status === 'draft')
+      .sort(
+        (a, b) =>
+          b.updated_at.localeCompare(a.updated_at) || b.created_at.localeCompare(a.created_at),
+      );
   }
 
   return filterShiftPosts(shifts, statusFilter, roleTypeFilter, dateFilter)
@@ -182,6 +191,7 @@ export function countActiveFillIns(shifts: ShiftPost[]): number {
 
 export const FILL_INS_LIST_MODE_OPTIONS: { value: FillInsListMode; label: string }[] = [
   { value: 'active', label: 'Active' },
+  { value: 'drafts', label: 'Drafts' },
   { value: 'history', label: 'History' },
 ];
 

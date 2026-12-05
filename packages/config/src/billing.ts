@@ -146,7 +146,7 @@ export const FILL_IN_BULK_OUTREACH_MAX = 25;
  * Free posts are per clinic, or per location for group accounts. After that, each live
  * fill-in spends one credit. Credits are sold as consumables.
  */
-export const FILL_IN_FREE_POSTS_PER_CLINIC = 2;
+export const FILL_IN_FREE_POSTS_PER_CLINIC = 5;
 export const FILL_IN_PRICE_CAD = 7.99;
 /** App Store / RevenueCat consumable product for one fill-in credit. */
 export const FILL_IN_CREDIT_PRODUCT_ID = 'fill_in_credit_single';

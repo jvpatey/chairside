@@ -23,6 +23,8 @@ type ClinicNearbyToggleProps = {
   /** Label for live posts from other clinics. */
   otherLabel: string;
   accent?: GradientAccent;
+  /** Stretch the control across its container (phone segmented-control style). */
+  fullWidth?: boolean;
 };
 
 /** Two-way switch between a clinic's own posts and live posts from other clinics. */
@@ -32,6 +34,7 @@ export function ClinicNearbyToggle({
   mineLabel,
   otherLabel,
   accent,
+  fullWidth = false,
 }: ClinicNearbyToggleProps) {
   const { colors, isDark } = useTheme();
   const tabAccent = useTabAtmosphereAccent();
@@ -59,7 +62,7 @@ export function ClinicNearbyToggle({
   const styles = useThemedStyles(({ colors, radii, spacing }) => ({
     group: {
       alignSelf: 'flex-start' as const,
-      borderRadius: 12,
+      borderRadius: radii.pill,
       borderWidth: 1,
       borderColor: colors.separator,
       backgroundColor: colors.surface,
@@ -75,14 +78,14 @@ export function ClinicNearbyToggle({
       minHeight: 44,
       justifyContent: 'center' as const,
       paddingHorizontal: spacing.md,
-      borderRadius: radii.sm + 2,
+      borderRadius: radii.pill,
       ...webPointer(),
     },
     indicator: {
       position: 'absolute' as const,
       top: 0,
       left: 0,
-      borderRadius: radii.sm + 2,
+      borderRadius: radii.pill,
       borderWidth: 1,
     },
     segmentHovered: {
@@ -114,7 +117,10 @@ export function ClinicNearbyToggle({
   };
 
   return (
-    <View accessibilityRole="tablist" accessibilityLabel="Show listings" style={styles.group}>
+    <View
+      accessibilityRole="tablist"
+      accessibilityLabel="Show listings"
+      style={[styles.group, fullWidth && { alignSelf: 'stretch' as const }]}>
       <View style={styles.row}>
         <SlidingSegmentIndicator
           animatedStyle={indicatorStyle}
@@ -133,6 +139,7 @@ export function ClinicNearbyToggle({
               onPress={() => handleSelect(option.value)}
               style={({ pressed, hovered }) => [
                 styles.segment,
+                fullWidth && { flex: 1 },
                 isWeb && hovered && !pressed && !isSelected && styles.segmentHovered,
                 pressed && styles.segmentPressed,
               ]}>

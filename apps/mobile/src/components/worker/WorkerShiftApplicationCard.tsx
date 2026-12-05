@@ -4,6 +4,7 @@ import {
   getErrorMessage,
   type WorkerApplication,
 } from '@chairside/api';
+import { canWorkerHideApplication } from '@chairside/config';
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import { Alert, LayoutAnimation, Platform, Text, UIManager, View } from 'react-native';
@@ -24,6 +25,7 @@ import {
 } from '@/lib/shiftPostDisplay';
 import { formatTimeRangePreview } from '@/lib/time';
 import { formatWorkerApplicationCardLocation } from '@/lib/workerApplicationCardDetail';
+import { confirmHideWorkerApplication } from '@/lib/workerApplicationHide';
 import { fontBold, fontSemibold, useThemedStyles } from '@/theme';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -184,6 +186,18 @@ export function WorkerShiftApplicationCard({
             variant="secondary"
             disabled={isWithdrawing}
             onPress={handleWithdrawRequest}
+          />
+        </View>
+      ) : canWorkerHideApplication(application) ? (
+        <View style={styles.actions}>
+          <OnboardingButton
+            label="Remove from list"
+            variant="ghost"
+            onPress={() =>
+              confirmHideWorkerApplication(application, () => {
+                onUpdated?.();
+              })
+            }
           />
         </View>
       ) : null}

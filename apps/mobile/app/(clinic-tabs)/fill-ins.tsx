@@ -85,6 +85,7 @@ import {
   matchesShiftPostSearch,
 } from '@/lib/clinicListSearch';
 import { getPostShiftRoute } from '@/lib/routing';
+import { useDismissedFillInBalanceAlert } from '@/hooks/useDismissedFillInBalanceAlert';
 import { useFillInPostingState } from '@/hooks/useFillInPostingState';
 import { fillInNeedsPurchase, resolveFillInGate } from '@/lib/fillInPostingState';
 import { webOnlyStyle } from '@/lib/webPressableStyles';
@@ -130,7 +131,12 @@ export default function ClinicFillInsScreen() {
   const { user } = useAuth();
   const { clinicId, scopedLocationIds, isGroup, accessibleLocations, isOwner, locationScope } =
     useClinicActingContext();
-  const params = useLocalSearchParams<{ mode?: string; date?: string; posted?: string }>();
+  const params = useLocalSearchParams<{
+    mode?: string;
+    date?: string;
+    posted?: string;
+    list?: string;
+  }>();
   const { clinicProfile, isProfileComplete, locations } = useClinicProfile();
   const { refreshPending } = useFillInPending();
   const {
@@ -275,19 +281,19 @@ export default function ClinicFillInsScreen() {
     },
   }));
 
-  const filteredShifts = useMemo(
-    () =>
-      sortClinicFillInPosts(
-        filterShiftPostsForFillInsListMode(
-          shifts,
-          fillInsListMode,
-          shiftStatusFilter,
-          shiftRoleTypeFilter,
-          shiftDateFilter,
-        ).filter((shift) => matchesShiftPostSearch(shift, shiftSearchQuery)),
-        shiftSort,
-        pendingCounts,
-      ),
+  const filteredShifts = useMemo(() => {
+      const filtered = filterShiftPostsForFillInsListMode(
+        shifts,
+        fillInsListMode,
+        shiftStatusFilter,
+        shiftRoleTypeFilter,
+        shiftDateFilter,
+      ).filter((shift) => matchesShiftPostSearch(shift, shiftSearchQuery));
+      // Drafts are already ordered by last edited in the filter.
+      return fillInsListMode === 'drafts'
+        ? filtered
+        : sortClinicFillInPosts(filtered, shiftSort, pendingCounts);
+    },
     [
       fillInsListMode,
       pendingCounts,
@@ -318,8 +324,15 @@ export default function ClinicFillInsScreen() {
     () => filterShiftPostsForFillInsListMode(shifts, 'history', 'all', 'all', 'all').length,
     [shifts],
   );
-  const fillInsListTabs = useMemo(
-    () => [
+  const draftFillInCount = useMemo(
+    () => filterShiftPostsForFillInsListMode(shifts, 'drafts', 'all', 'all', 'all').length,
+    [shifts],
+  );
+  const fillInsListTabs = useMemo(() => {
+    // Phone keeps the strip short: the Drafts tab appears once a draft exists
+    // (or while it's selected). Wider layouts always show it.
+    const showDraftsTab = draftFillInCount > 0 || fillInsListMode === 'drafts' || !compact;
+    return [
       {
         value: 'active' as const,
         label: 'Open',
@@ -327,6 +340,17 @@ export default function ClinicFillInsScreen() {
         accent: 'secondary' as const,
         icon: FILL_IN_ICON.outline,
       },
+      ...(showDraftsTab
+        ? [
+            {
+              value: 'drafts' as const,
+              label: 'Drafts',
+              count: draftFillInCount,
+              accent: 'secondary' as const,
+              icon: 'create-outline' as const,
+            },
+          ]
+        : []),
       {
         value: 'history' as const,
         label: 'History',
@@ -334,14 +358,19 @@ export default function ClinicFillInsScreen() {
         accent: 'secondary' as const,
         icon: 'time-outline' as const,
       },
-    ],
-    [activeFillInCount, historyFillInCount],
-  );
+    ];
+  }, [activeFillInCount, draftFillInCount, fillInsListMode, historyFillInCount, compact]);
   useEffect(() => {
     if (params.posted === '1' || params.posted === 'true') {
       setPostedNotice(true);
     }
   }, [params.posted]);
+
+  useEffect(() => {
+    if (params.list === 'drafts') {
+      setFillInsListMode('drafts');
+    }
+  }, [params.list]);
 
   useEffect(() => {
     if (!postedNotice) return;
@@ -490,6 +519,8 @@ export default function ClinicFillInsScreen() {
   };
 
   const fillInLimitReached = fillInState != null && fillInNeedsPurchase(fillInState);
+  const { dismissed: balanceAlertDismissed, dismiss: dismissBalanceAlert } =
+    useDismissedFillInBalanceAlert(fillInGate.locationId ?? clinicId, fillInLimitReached);
 
   // The post form handles the buy-then-post flow, so this always opens it.
   const handlePostFillInPress = () => {
@@ -579,13 +610,14 @@ export default function ClinicFillInsScreen() {
             <ClinicNearbyListings kind="fill-ins" nearby={nearby} />
           ) : (
           <>
-          {fillInState && fillInGate.enabled ? (
+          {fillInState && fillInGate.enabled && (!fillInLimitReached || !balanceAlertDismissed) ? (
             <FillInBalanceCard
               state={fillInState}
               isOwner={isOwner}
               canBuy={fillInCreditPackage != null}
               buying={isPurchasingFillIn}
               onBuy={() => void handleBuyFillIn()}
+              onDismiss={fillInLimitReached ? dismissBalanceAlert : undefined}
               compact={compact}
             />
           ) : null}
@@ -706,14 +738,18 @@ export default function ClinicFillInsScreen() {
                                     ? 'No fill-ins match your search'
                                     : fillInsListMode === 'history'
                                       ? 'No past fill-ins'
-                                      : 'No active fill-ins'
+                                      : fillInsListMode === 'drafts'
+                                        ? 'No drafts'
+                                        : 'No active fill-ins'
                                 }
                                 message={
                                   hasShiftSearch || hasShiftFilters
                                     ? 'Try a different search or filter, or post a new fill-in shift.'
                                     : fillInsListMode === 'history'
                                       ? 'Past, filled, and closed fill-ins will appear here.'
-                                      : 'Try a different filter or post a new fill-in shift.'
+                                      : fillInsListMode === 'drafts'
+                                        ? 'Fill-ins you save as drafts will appear here so you can finish and publish them later.'
+                                        : 'Try a different filter or post a new fill-in shift.'
                                 }
                               />
                             </View>
@@ -863,19 +899,21 @@ export default function ClinicFillInsScreen() {
                           placeholder="Search worker name"
                           accessibilityLabel="Search confirmed fill-ins"
                         />
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel="Clear all confirmed fill-ins"
-                          onPress={() =>
-                            confirmClearAllConfirmedFillIns({
-                              clinicId: clinicId ?? '',
-                              applicationIds: confirmedRows.map((row) => row.applicationId),
-                              onCleared: () => void load(),
-                            })
-                          }
-                          style={({ pressed }) => [styles.clearAll, pressed && { opacity: 0.7 }]}>
-                          <Text style={styles.clearAllLabel}>Clear all</Text>
-                        </Pressable>
+                        {confirmedRows.length > 1 ? (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel="Clear all confirmed fill-ins"
+                            onPress={() =>
+                              confirmClearAllConfirmedFillIns({
+                                clinicId: clinicId ?? '',
+                                applicationIds: confirmedRows.map((row) => row.applicationId),
+                                onCleared: () => void load(),
+                              })
+                            }
+                            style={({ pressed }) => [styles.clearAll, pressed && { opacity: 0.7 }]}>
+                            <Text style={styles.clearAllLabel}>Clear all</Text>
+                          </Pressable>
+                        ) : null}
                         {filteredConfirmedRows.length === 0 ? (
                           <View
                             style={[

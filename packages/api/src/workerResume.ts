@@ -63,9 +63,16 @@ async function uploadResumeBytes(
   const supabase = getSupabaseClient();
   const storagePath = getWorkerResumeStoragePath(workerId);
 
+  // React Native: storage uploads must send an ArrayBuffer — a raw Uint8Array
+  // body can stall the request (see @supabase/storage-js upload docs).
+  const uploadBody = bytes.buffer.slice(
+    bytes.byteOffset,
+    bytes.byteOffset + bytes.byteLength,
+  ) as ArrayBuffer;
+
   const { error: uploadError } = await supabase.storage
     .from(RESUME_BUCKET)
-    .upload(storagePath, bytes, {
+    .upload(storagePath, uploadBody, {
       upsert: true,
       contentType: 'application/pdf',
     });

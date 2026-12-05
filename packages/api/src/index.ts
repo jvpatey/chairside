@@ -179,9 +179,12 @@ export {
 } from './practiceDoctorPhoto';
 export {
   parseMapboxFeature,
+  parseMapboxPlace,
   searchAddresses,
+  searchPlaces,
   type AddressSuggestion,
   type ParsedAddress,
+  type ParsedPlace,
 } from './mapbox';
 export {
   createJobPost,

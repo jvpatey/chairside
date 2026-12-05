@@ -133,7 +133,7 @@ export function ClinicNearbyListings({ kind, nearby }: ClinicNearbyListingsProps
           message="Try a different search term."
         />
       ) : (
-        <ResponsiveGrid maxColumns={2}>
+        <ResponsiveGrid maxColumns={3}>
           {kind === 'roles'
             ? filteredJobs.map((job) => (
                 <RoleListingCard key={job.id} job={job} distanceLabel={job.distanceLabel} />

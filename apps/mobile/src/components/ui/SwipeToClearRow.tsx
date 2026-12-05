@@ -9,7 +9,7 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 
-import { fontSemibold, useTheme, useThemedStyles } from '@/theme';
+import { fontSemibold, useThemedStyles } from '@/theme';
 import { radii } from '@/theme/tokens';
 
 /** How far the card slides to rest open (button width + gap). */
@@ -40,7 +40,6 @@ export function SwipeToClearRow({
   disabled = false,
   borderRadius = radii.lg,
 }: SwipeToClearRowProps) {
-  const { colors } = useTheme();
   const translateX = useRef(new Animated.Value(0)).current;
   const widthRef = useRef(0);
   const startXRef = useRef(0);
@@ -51,20 +50,14 @@ export function SwipeToClearRow({
   const [clip, setClip] = useState(false);
   const [rowWidth, setRowWidth] = useState(0);
 
-  const styles = useThemedStyles(() => ({
-    root: {
-      borderRadius,
-      overflow: clip ? ('hidden' as const) : ('visible' as const),
-    },
+  const styles = useThemedStyles(({ colors }) => ({
+    root: {},
     // Starts just past the card's right edge (plus the gap) and travels with it, so the
     // button stretches as the card is pulled further. Its far side is clipped by the row.
     action: {
       position: 'absolute' as const,
       top: 0,
       bottom: 0,
-      left: rowWidth + ACTION_GAP,
-      width: rowWidth,
-      borderRadius,
       backgroundColor: colors.secondary,
     },
     actionButton: {
@@ -173,25 +166,39 @@ export function SwipeToClearRow({
 
   return (
     <View
-      style={styles.root}
+      style={[
+        styles.root,
+        { borderRadius, overflow: clip ? 'hidden' : 'visible' },
+      ]}
       onLayout={handleLayout}
       accessibilityActions={[{ name: 'clear', label }]}
       onAccessibilityAction={(event) => {
         if (event.nativeEvent.actionName === 'clear') void onClear();
       }}>
-      <Animated.View
-        style={[styles.action, { opacity: actionOpacity, transform: [{ translateX }] }]}
-        pointerEvents={isOpen ? 'auto' : 'none'}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={label}
-          disabled={disabled}
-          onPress={() => void runClear()}
-          style={styles.actionButton}>
-          <Ionicons name="checkmark-done-outline" size={20} color="#FFFFFF" />
-          <Text style={styles.actionLabel}>{label}</Text>
-        </Pressable>
-      </Animated.View>
+      {rowWidth > 0 ? (
+        <Animated.View
+          style={[
+            styles.action,
+            {
+              left: rowWidth + ACTION_GAP,
+              width: rowWidth,
+              borderRadius,
+              opacity: actionOpacity,
+              transform: [{ translateX }],
+            },
+          ]}
+          pointerEvents={isOpen ? 'auto' : 'none'}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            disabled={disabled}
+            onPress={() => void runClear()}
+            style={styles.actionButton}>
+            <Ionicons name="checkmark-done-outline" size={20} color="#FFFFFF" />
+            <Text style={styles.actionLabel}>{label}</Text>
+          </Pressable>
+        </Animated.View>
+      ) : null}
 
       <Animated.View style={{ transform: [{ translateX }] }} {...panResponder.panHandlers}>
         {children}

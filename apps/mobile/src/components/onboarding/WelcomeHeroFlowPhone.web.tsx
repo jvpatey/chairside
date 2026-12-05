@@ -394,7 +394,9 @@ export function WelcomeHeroFlowPhone({ size = 'hero' }: WelcomeHeroFlowPhoneProp
     },
     islandWrap: {
       position: 'absolute' as const,
-      top: 11,
+      // Real Dynamic Island proportions (126x37pt on a 393pt-wide iPhone),
+      // scaled to this 300-wide frame: ~32% of width, top offset ~8.
+      top: 8,
       left: 0,
       right: 0,
       alignItems: 'center' as const,
@@ -402,8 +404,8 @@ export function WelcomeHeroFlowPhone({ size = 'hero' }: WelcomeHeroFlowPhoneProp
       pointerEvents: 'none' as const,
     },
     island: {
-      width: 118,
-      height: 34,
+      width: 96,
+      height: 28,
       borderRadius: 999,
       backgroundColor: isDark ? '#0B0D12' : '#1C1C1E',
     },

@@ -132,6 +132,37 @@ describe('filterShiftPostsForFillInsListMode', () => {
       filterShiftPostsForFillInsListMode([filledUpcoming], 'history', 'all', 'all', 'past'),
     ).toEqual([]);
   });
+
+  it('keeps drafts out of Active and History, listed by last edited in Drafts', () => {
+    const olderDraft = makeShiftPost({
+      id: 'shift-draft-old',
+      status: 'draft',
+      shift_date: '2099-01-15',
+      updated_at: '2026-08-09T12:00:00.000Z',
+    });
+    const newerDraft = makeShiftPost({
+      id: 'shift-draft-new',
+      status: 'draft',
+      shift_date: '2099-01-20',
+      updated_at: '2026-08-10T12:00:00.000Z',
+    });
+    const live = makeShiftPost({
+      id: 'shift-live',
+      status: 'live',
+      shift_date: '2099-01-16',
+    });
+    const shifts = [olderDraft, live, newerDraft];
+
+    expect(
+      filterShiftPostsForFillInsListMode(shifts, 'drafts', 'all', 'all', 'all').map((s) => s.id),
+    ).toEqual(['shift-draft-new', 'shift-draft-old']);
+    expect(
+      filterShiftPostsForFillInsListMode(shifts, 'history', 'all', 'all', 'all').map((s) => s.id),
+    ).toEqual([]);
+    expect(
+      filterShiftPostsForFillInsListMode(shifts, 'active', 'open', 'all', 'all').map((s) => s.id),
+    ).toEqual(['shift-live']);
+  });
 });
 
 describe('isFillInsTabMode', () => {

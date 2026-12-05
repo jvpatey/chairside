@@ -263,7 +263,7 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
     toggleButton: {
       width: 36,
       height: 36,
-      borderRadius: 10,
+      borderRadius: radii.sm,
       alignItems: 'center',
       justifyContent: 'center',
       flexShrink: 0,
@@ -289,7 +289,7 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
     sidebarEdgeCollapseButton: {
       width: 28,
       height: 28,
-      borderRadius: 14,
+      borderRadius: radii.pill,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: colors.surface,
@@ -419,7 +419,7 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
       minWidth: 0,
       paddingVertical: spacing.sm,
       paddingHorizontal: spacing.sm,
-      borderRadius: 10,
+      borderRadius: radii.sm,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.separator,
       backgroundColor: colors.fillSubtle,
@@ -462,7 +462,7 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
       top: 8,
       bottom: 8,
       width: 3,
-      borderRadius: 2,
+      borderRadius: radii.pill,
     },
     navCollapsed: {
       alignItems: 'center',
@@ -530,7 +530,7 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
       top: 6,
       bottom: 6,
       width: 2,
-      borderRadius: 2,
+      borderRadius: radii.pill,
     },
     itemCollapsed: {
       justifyContent: 'center',
@@ -581,7 +581,7 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
       justifyContent: 'center' as const,
       gap: spacing.xs,
       minHeight: 40,
-      borderRadius: isWeb ? 10 : 8,
+      borderRadius: radii.sm,
       backgroundColor: colors.secondary,
       paddingHorizontal: spacing.sm,
       ...webPointer(),
@@ -606,7 +606,7 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
     badge: {
       minWidth: 20,
       height: 20,
-      borderRadius: 10,
+      borderRadius: radii.pill,
       paddingHorizontal: 6,
       alignItems: 'center',
       justifyContent: 'center',
@@ -618,7 +618,7 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
       right: -8,
       minWidth: 16,
       height: 16,
-      borderRadius: 8,
+      borderRadius: radii.pill,
       paddingHorizontal: 4,
     },
     badgeText: {

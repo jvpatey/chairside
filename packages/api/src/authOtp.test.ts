@@ -13,6 +13,7 @@ const rpc = vi.fn();
 const functionsInvoke = vi.fn();
 const updateProfileNameMock = vi.fn();
 const setProfileRoleMock = vi.fn();
+const getProfileMock = vi.fn();
 const ensureWorkerProfileRowMock = vi.fn();
 const upsertWorkerProfileMock = vi.fn();
 
@@ -51,6 +52,7 @@ vi.mock('./authSignup', () => ({
 }));
 
 vi.mock('./profile', () => ({
+  getProfile: (...args: unknown[]) => getProfileMock(...args),
   updateProfileName: (...args: unknown[]) => updateProfileNameMock(...args),
   setProfileRole: (...args: unknown[]) => setProfileRoleMock(...args),
 }));
@@ -262,6 +264,7 @@ describe('phone OTP', () => {
 
   it('verifies phone_change and writes worker profile phone', async () => {
     verifyOtp.mockResolvedValue({ data: { session: { user: { id: 'u1' } } }, error: null });
+    getProfileMock.mockResolvedValue({ id: 'u1', role: 'worker' });
     await expect(verifyAuthPhoneBind('u1', '9025550100', '123456')).resolves.toBe('+19025550100');
     expect(verifyOtp).toHaveBeenCalledWith({
       phone: '+19025550100',
@@ -269,6 +272,14 @@ describe('phone OTP', () => {
       type: 'phone_change',
     });
     expect(upsertWorkerProfileMock).toHaveBeenCalledWith('u1', { phone: '9025550100' });
+  });
+
+  it('does not write worker_profiles for a clinic user', async () => {
+    verifyOtp.mockResolvedValue({ data: { session: { user: { id: 'u2' } } }, error: null });
+    getProfileMock.mockResolvedValue({ id: 'u2', role: 'clinic' });
+    await expect(verifyAuthPhoneBind('u2', '9025550100', '123456')).resolves.toBe('+19025550100');
+    expect(ensureWorkerProfileRowMock).not.toHaveBeenCalled();
+    expect(upsertWorkerProfileMock).not.toHaveBeenCalled();
   });
 });
 

@@ -1,3 +1,4 @@
+import { FILL_IN_FREE_POSTS_PER_CLINIC } from '@chairside/config';
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { LayoutAnimation, Platform, Pressable, Text, UIManager, View } from 'react-native';
@@ -18,7 +19,7 @@ const FAQ_ITEMS = [
     id: 'free-tier',
     question: 'How much does Chairside cost?',
     answer:
-      'There is no subscription. Professionals use Chairside free. Clinics post roles for free. Each clinic gets 2 free fill-ins to start, then each fill-in is CA$7.99, charged only when it goes live.',
+      `There is no subscription. Professionals use Chairside free. Clinics post roles for free. Each clinic gets ${FILL_IN_FREE_POSTS_PER_CLINIC} free fill-ins to start, then each fill-in is CA$7.99, charged only when it goes live.`,
   },
   {
     id: 'who-can-join',
@@ -48,7 +49,7 @@ const FAQ_ITEMS = [
     id: 'groups',
     question: 'Can multi-location groups use Chairside?',
     answer:
-      'Yes. Dental groups can manage multiple clinic locations from one login. Each location gets 2 free fill-ins, then each fill-in is CA$7.99, charged only when it goes live.',
+      `Yes. Dental groups can manage multiple clinic locations from one login. Each location gets ${FILL_IN_FREE_POSTS_PER_CLINIC} free fill-ins, then each fill-in is CA$7.99, charged only when it goes live.`,
   },
 ] as const;
 

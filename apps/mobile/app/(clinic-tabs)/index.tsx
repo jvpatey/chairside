@@ -35,6 +35,7 @@ import { FadeInSection } from '@/components/dashboard/FadeInSection';
 import { ProfileCompletionNudgeCard } from '@/components/dashboard/ProfileCompletionNudgeCard';
 import { FillInBalanceCard } from '@/components/clinic/FillInBalanceCard';
 import { FillInPostingCard } from '@/components/clinic/FillInPostingCard';
+import { useDismissedFillInBalanceAlert } from '@/hooks/useDismissedFillInBalanceAlert';
 import { useFillInPostingState } from '@/hooks/useFillInPostingState';
 import { fillInNeedsPurchase, resolveFillInGate } from '@/lib/fillInPostingState';
 import { ConfirmedFillInCard } from '@/components/clinic/ConfirmedFillInCard';
@@ -129,11 +130,21 @@ export default function ClinicDashboardScreen() {
       width: '100%',
     },
     fillInPanel: {
-      gap: spacing.md,
+      gap: spacing.sm,
+    },
+    fillInTabsRow: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      justifyContent: 'space-between' as const,
+      gap: spacing.sm,
+    },
+    fillInTabsWrap: {
+      flex: 1,
+      minWidth: 0,
     },
     clearAll: {
-      alignSelf: 'flex-end' as const,
-      paddingVertical: 4,
+      flexShrink: 0,
+      paddingVertical: 6,
       paddingHorizontal: 4,
     },
     clearAllLabel: {
@@ -141,7 +152,7 @@ export default function ClinicDashboardScreen() {
       lineHeight: 18,
       fontFamily: fontSemibold,
       fontWeight: '600' as const,
-      color: colors.secondary,
+      color: colors.labelSecondary,
     },
     // Keeps the credits banner from touching the Post buttons above it.
     quickActionsStack: {
@@ -321,6 +332,8 @@ export default function ClinicDashboardScreen() {
     fillInGate.enabled,
   );
   const fillInLimitReached = fillInState != null && fillInNeedsPurchase(fillInState);
+  const { dismissed: balanceAlertDismissed, dismiss: dismissBalanceAlert } =
+    useDismissedFillInBalanceAlert(fillInGate.locationId ?? clinicId, fillInLimitReached);
   const handleBuyFillIn = async () => {
     try {
       await buyFillInCredit();
@@ -453,19 +466,19 @@ export default function ClinicDashboardScreen() {
                 description: 'Alert matched candidates',
                 icon: 'briefcase-outline',
                 variant: 'primary',
-                solid: true,
                 disabled: roleLimitReached,
                 onPress: () => guardPosting(CLINIC_POST_JOB),
               },
             ]}
           />
-          {fillInState && fillInGate.enabled && fillInLimitReached ? (
+          {fillInState && fillInGate.enabled && fillInLimitReached && !balanceAlertDismissed ? (
             <FillInBalanceCard
               state={fillInState}
               isOwner={isOwner}
               canBuy={fillInCreditPackage != null}
               buying={isPurchasingFillIn}
               onBuy={() => void handleBuyFillIn()}
+              onDismiss={dismissBalanceAlert}
             />
           ) : null}
           </View>
@@ -481,28 +494,48 @@ export default function ClinicDashboardScreen() {
               icon={FILL_IN_ICON.outline}
               onViewAll={() => router.push(CLINIC_FILL_INS)}>
               <View style={feedStyles.fillInPanel}>
-                <FileTabWell
-                  variant="inline"
-                  tabsOnly
-                  selected={effectiveHomeFillInsMode}
-                  onSelect={setHomeFillInsMode}
-                  tabs={[
-                    {
-                      value: 'open',
-                      label: 'Open',
-                      count: openHomeShifts.length,
-                      accent: 'secondary',
-                      icon: FILL_IN_ICON.outline,
-                    },
-                    {
-                      value: 'confirmed',
-                      label: 'Confirmed',
-                      count: confirmedFillIns.length,
-                      accent: 'secondary',
-                      icon: 'checkmark-circle-outline',
-                    },
-                  ]}
-                />
+                <View style={feedStyles.fillInTabsRow}>
+                  <View style={feedStyles.fillInTabsWrap}>
+                    <FileTabWell
+                      variant="inline"
+                      tabsOnly
+                      selectedTone="soft"
+                      selected={effectiveHomeFillInsMode}
+                      onSelect={setHomeFillInsMode}
+                      tabs={[
+                        {
+                          value: 'open',
+                          label: 'Open',
+                          count: openHomeShifts.length,
+                          accent: 'secondary',
+                          icon: FILL_IN_ICON.outline,
+                        },
+                        {
+                          value: 'confirmed',
+                          label: 'Confirmed',
+                          count: confirmedFillIns.length,
+                          accent: 'secondary',
+                          icon: 'checkmark-circle-outline',
+                        },
+                      ]}
+                    />
+                  </View>
+                  {effectiveHomeFillInsMode === 'confirmed' && confirmedFillIns.length > 1 ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Clear all confirmed fill-ins"
+                      onPress={() =>
+                        confirmClearAllConfirmedFillIns({
+                          clinicId: clinicId ?? '',
+                          applicationIds: confirmedFillIns.map((row) => row.applicationId),
+                          onCleared: () => void loadDashboard(),
+                        })
+                      }
+                      style={({ pressed }) => [feedStyles.clearAll, pressed && { opacity: 0.7 }]}>
+                      <Text style={feedStyles.clearAllLabel}>Clear all</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
 
                 {effectiveHomeFillInsMode === 'open' ? (
                   liveHomeShifts.length === 0 ? (
@@ -542,42 +575,27 @@ export default function ClinicDashboardScreen() {
                     accent="secondary"
                   />
                 ) : (
-                  <>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Clear all confirmed fill-ins"
-                      onPress={() =>
-                        confirmClearAllConfirmedFillIns({
-                          clinicId: clinicId ?? '',
-                          applicationIds: confirmedFillIns.map((row) => row.applicationId),
-                          onCleared: () => void loadDashboard(),
-                        })
-                      }
-                      style={({ pressed }) => [feedStyles.clearAll, pressed && { opacity: 0.7 }]}>
-                      <Text style={feedStyles.clearAllLabel}>Clear all</Text>
-                    </Pressable>
-                    <CoverageCardGrid>
-                      {homeConfirmedFillIns.map((row) => (
-                        <ConfirmedFillInCard
-                          key={row.applicationId}
-                          clinicId={clinicId ?? ''}
-                          workerName={row.workerName}
-                          roleType={row.roleType}
-                          hoursTbd={row.hoursTbd}
-                          shiftDate={row.shiftDate}
-                          startTime={row.startTime}
-                          endTime={row.endTime}
-                          applicationId={row.applicationId}
-                          shiftPostId={row.shiftPostId}
-                          expanded={expandedConfirmedId === row.applicationId}
-                          onExpandChange={(next) =>
-                            setExpandedConfirmedId(next ? row.applicationId : null)
-                          }
-                          onUpdated={() => void loadDashboard()}
-                        />
-                      ))}
-                    </CoverageCardGrid>
-                  </>
+                  <CoverageCardGrid>
+                    {homeConfirmedFillIns.map((row) => (
+                      <ConfirmedFillInCard
+                        key={row.applicationId}
+                        clinicId={clinicId ?? ''}
+                        workerName={row.workerName}
+                        roleType={row.roleType}
+                        hoursTbd={row.hoursTbd}
+                        shiftDate={row.shiftDate}
+                        startTime={row.startTime}
+                        endTime={row.endTime}
+                        applicationId={row.applicationId}
+                        shiftPostId={row.shiftPostId}
+                        expanded={expandedConfirmedId === row.applicationId}
+                        onExpandChange={(next) =>
+                          setExpandedConfirmedId(next ? row.applicationId : null)
+                        }
+                        onUpdated={() => void loadDashboard()}
+                      />
+                    ))}
+                  </CoverageCardGrid>
                 )}
               </View>
             </CoverageFeedSection>

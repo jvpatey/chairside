@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+
+import { buildFillInSmsPreviewBody, formatSmsPreviewTimeRange } from './fillInSmsPreview';
+
+describe('formatSmsPreviewTimeRange', () => {
+  it('formats whole hours without minutes', () => {
+    expect(formatSmsPreviewTimeRange('08:00', '17:00')).toBe('8 AM-5 PM');
+  });
+
+  it('keeps minutes when present', () => {
+    expect(formatSmsPreviewTimeRange('08:30', '12:15')).toBe('8:30 AM-12:15 PM');
+  });
+
+  it('returns null when a time is missing', () => {
+    expect(formatSmsPreviewTimeRange('', '17:00')).toBeNull();
+  });
+});
+
+describe('buildFillInSmsPreviewBody', () => {
+  it('builds the full alert with location and pay', () => {
+    expect(
+      buildFillInSmsPreviewBody({
+        clinicName: 'Practice Clinic',
+        city: 'Upper Tantallon',
+        province: 'NS',
+        shiftDate: '2026-12-04',
+        startTime: '08:00',
+        endTime: '17:00',
+        compensation: '$65/hr',
+      }),
+    ).toBe(
+      'Chairside: Practice Clinic (Upper Tantallon, NS) posted a fill-in for Dec 4, 8 AM-5 PM. Pay: $65/hr. Reply YES 4821 to request. Details: chairsidedental.app/f/… Reply STOP to opt out.',
+    );
+  });
+
+  it('uses "hours to be discussed" and omits pay for TBD shifts', () => {
+    expect(
+      buildFillInSmsPreviewBody({
+        clinicName: 'Practice Clinic',
+        city: 'Upper Tantallon',
+        province: 'NS',
+        shiftDate: '2026-12-04',
+        hoursTbd: true,
+        compensation: '',
+      }),
+    ).toContain('posted a fill-in for Dec 4, hours to be discussed. Reply YES');
+  });
+
+  it('falls back gracefully while the form is empty', () => {
+    expect(buildFillInSmsPreviewBody({})).toBe(
+      'Chairside: Your clinic posted a fill-in for schedule TBD. Reply YES 4821 to request. Details: chairsidedental.app/f/… Reply STOP to opt out.',
+    );
+  });
+});

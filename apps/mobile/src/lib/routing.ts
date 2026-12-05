@@ -1004,8 +1004,17 @@ export function getFillInReturnRoute(returnTo?: string): Href {
 export function navigateAfterFillInSave(
   router: { replace: (href: Href) => void },
   returnTo?: string,
-  options?: { posted?: boolean },
+  options?: { posted?: boolean; draft?: boolean },
 ) {
+  if (options?.draft) {
+    // Land on the Drafts list so the clinic sees where the draft went.
+    router.replace({
+      pathname: '/(clinic-tabs)/fill-ins',
+      params: { list: 'drafts' },
+    } as Href);
+    return;
+  }
+
   if (options?.posted) {
     // Always land on the Fill-ins hub after publish so the SMS status loop is visible.
     router.replace({
