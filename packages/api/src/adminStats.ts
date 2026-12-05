@@ -6,9 +6,11 @@ export type AdminStatsClinicRow = {
   clinicName: string;
   email: string | null;
   accountType: 'individual' | 'group' | string;
-  plan: string;
-  status: string;
-  currentPeriodEnd: string | null;
+  /** Current fill-in credit balance (purchases − spends + refunds). */
+  creditBalance: number;
+  /** Free fill-ins used (net of refunds), org-wide. */
+  freeFillInsUsed: number;
+  freeAllowance: number;
   signedUpAt: string | null;
   lastSignInAt: string | null;
 };
@@ -18,25 +20,39 @@ export type AdminStatsProfessionalRow = {
   name: string;
   email: string | null;
   roles: string[];
+  smsOptIn: boolean;
   signedUpAt: string | null;
   lastSignInAt: string | null;
 };
 
 export type AdminStatsPayload = {
   generatedAt: string;
+  product: {
+    model: 'fill_in_credits';
+    creditPriceCad: number;
+    freeAllowance: number;
+  };
   kpis: {
     professionals: number;
     clinics: number;
-    openRoles: number;
-    filledRoles: number;
-    liveFillIns: number;
-    filledFillIns: number;
     signups7d: number;
     signups30d: number;
+    liveClinicFillIns: number;
+    liveSourcedFillIns: number;
+    filledClinicFillIns: number;
+    filledSourcedFillIns: number;
+    openClinicRoles: number;
+    openSourcedRoles: number;
+    filledClinicRoles: number;
+    filledSourcedRoles: number;
+    creditsPurchased: number;
+    creditsOutstanding: number;
+    creditsSpent: number;
+    freeFillInsUsed: number;
+    smsOptedInProfessionals: number;
   };
   professionalsByRole: Array<{ role: string; count: number }>;
-  planMix: Array<{ plan: string; count: number }>;
-  statusMix: Array<{ status: string; count: number }>;
+  accountTypeMix: Array<{ accountType: string; count: number }>;
   clinics: AdminStatsClinicRow[];
   professionals: AdminStatsProfessionalRow[];
 };

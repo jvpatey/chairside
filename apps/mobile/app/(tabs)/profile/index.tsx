@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
 
 import { ProfileDetailScreen } from '@/components/profile/ProfileDetailScreen';
 import { SignOutHeaderButton } from '@/components/navigation/SignOutHeaderButton';
@@ -35,8 +35,7 @@ export default function WorkerProfileScreen() {
   const { workerProfile, isWorkerProfileReady } = useWorkerProfile();
   const { isCompact, isTablet } = useResponsiveLayout();
   const { colors, isDark } = useTheme();
-  const showAdminEntry =
-    Platform.OS === 'web' && !isTablet && isPlatformAdminEmail(user?.email);
+  const showAdminEntry = !isTablet && isPlatformAdminEmail(user?.email);
   const smsActive = getFillInSmsStatus(workerProfile).smsActive;
 
   const styles = useThemedStyles(({ spacing }) => ({

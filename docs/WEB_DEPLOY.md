@@ -50,4 +50,4 @@ Dynamic routes (`/conversation/[id]`, `/job/[id]`, etc.) require SPA fallback so
 
 ## Internal admin stats
 
-See [ADMIN_STATS.md](./ADMIN_STATS.md) for the web-only `/admin` dashboard (Edge Function secret `ADMIN_EMAILS`, no App Store build required).
+See [ADMIN_STATS.md](./ADMIN_STATS.md) for the allowlisted `/admin` dashboard (Edge Function secret `ADMIN_EMAILS`; available on web and native for that email).

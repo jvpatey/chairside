@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   Text,
   TextInput,
@@ -363,6 +364,12 @@ export function AdminSourcedListingsPanel() {
     formStack: {
       gap: spacing.md,
     },
+    scheduleHint: {
+      fontFamily: fontRegular,
+      fontSize: 12,
+      lineHeight: 17,
+      color: colors.labelTertiary,
+    },
     formActions: {
       flexDirection: 'row',
       gap: spacing.sm,
@@ -508,20 +515,23 @@ export function AdminSourcedListingsPanel() {
     }
   };
 
-  const handleDelete = async (listing: SourcedListing) => {
-    const confirmed =
-      typeof window !== 'undefined'
-        ? window.confirm(`Delete sourced listing for ${listing.displayClinicName}?`)
-        : false;
-    if (!confirmed) return;
-    setListError(null);
-    try {
-      await deleteAdminSourcedListing({ kind: listing.kind, id: listing.id });
-      if (formMode?.listing?.id === listing.id) closeForm();
-      await load();
-    } catch (err) {
-      setListError(err instanceof Error ? err.message : 'Could not delete listing.');
-    }
+  const handleDelete = (listing: SourcedListing) => {
+    const message = `Delete sourced listing for ${listing.displayClinicName}?`;
+    const runDelete = async () => {
+      setListError(null);
+      try {
+        await deleteAdminSourcedListing({ kind: listing.kind, id: listing.id });
+        if (formMode?.listing?.id === listing.id) closeForm();
+        await load();
+      } catch (err) {
+        setListError(err instanceof Error ? err.message : 'Could not delete listing.');
+      }
+    };
+
+    Alert.alert('Delete listing', message, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => void runDelete() },
+    ]);
   };
 
   const formAccent = formMode?.kind === 'fill_in' ? 'secondary' : 'primary';
@@ -702,6 +712,11 @@ export function AdminSourcedListingsPanel() {
                   onChange={(isoDate) => patchForm('shiftDate', isoDate)}
                   accent="secondary"
                 />
+                <Text style={styles.scheduleHint}>
+                  Date and times are optional. Leaving them blank still texts opted-in
+                  professionals with a Details link (schedule TBD). Sourced fill-ins never use
+                  Reply YES — workers contact the clinic directly.
+                </Text>
                 <TimeRangeInput
                   schedule={{ startTime: form.startTime, endTime: form.endTime }}
                   onChange={(schedule) => {

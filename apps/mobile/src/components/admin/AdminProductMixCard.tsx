@@ -1,36 +1,32 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { AdminDistributionBars } from '@/components/admin/AdminDistributionBars';
-import {
-  formatAdminStatusLabel,
-  getStatusAccent,
-} from '@/components/admin/adminLabels';
 import { fontBold, fontSemibold, useTheme, useThemedStyles } from '@/theme';
 
-type PlanItem = {
+type MixItem = {
   key: string;
   label: string;
   count: number;
   color: string;
 };
 
-type StatusItem = {
-  status: string;
-  count: number;
-};
-
-type AdminPlanStatusCardProps = {
-  planItems: PlanItem[];
-  statusItems: StatusItem[];
+type AdminProductMixCardProps = {
+  accountItems: MixItem[];
+  smsOptedIn: number;
+  professionals: number;
   compact?: boolean;
 };
 
-export function AdminPlanStatusCard({
-  planItems,
-  statusItems,
+export function AdminProductMixCard({
+  accountItems,
+  smsOptedIn,
+  professionals,
   compact = false,
-}: AdminPlanStatusCardProps) {
+}: AdminProductMixCardProps) {
   const { colors, spacing } = useTheme();
+  const optInRate =
+    professionals > 0 ? Math.round((smsOptedIn / professionals) * 100) : 0;
+
   const styles = useThemedStyles(({ colors, spacing, radii }) => ({
     card: {
       flex: 1,
@@ -74,6 +70,12 @@ export function AdminPlanStatusCard({
       fontSize: 13,
       color: colors.labelPrimary,
     },
+    hint: {
+      fontFamily: fontSemibold,
+      fontSize: 12,
+      color: colors.labelTertiary,
+      marginTop: spacing.xs,
+    },
   }));
 
   return (
@@ -87,32 +89,26 @@ export function AdminPlanStatusCard({
         },
       ]}>
       <View>
-        <Text style={styles.sectionTitle}>Plans & status</Text>
-        <AdminDistributionBars title="" items={planItems} showPercent={false} variant="plain" />
+        <Text style={styles.sectionTitle}>Clinic accounts</Text>
+        <AdminDistributionBars title="" items={accountItems} showPercent={false} variant="plain" />
       </View>
       <View>
-        <Text style={styles.statusTitle}>Subscription status</Text>
+        <Text style={styles.statusTitle}>SMS fill-in reach</Text>
         <View style={styles.statusRow}>
-          {statusItems.length === 0 ? (
-            <Text style={{ fontFamily: fontSemibold, fontSize: 13, color: colors.labelTertiary }}>
-              No clinics yet
+          <View style={[styles.statusChip, { backgroundColor: colors.tertiarySubtle }]}>
+            <Text style={[styles.statusChipLabel, { color: colors.tertiary }]}>Opted in</Text>
+            <Text style={styles.statusChipValue}>{smsOptedIn.toLocaleString()}</Text>
+          </View>
+          <View style={[styles.statusChip, { backgroundColor: colors.fillSubtle }]}>
+            <Text style={[styles.statusChipLabel, { color: colors.labelSecondary }]}>
+              Of professionals
             </Text>
-          ) : (
-            statusItems.map((row) => {
-              const accent = getStatusAccent(row.status, colors);
-              return (
-                <View
-                  key={row.status}
-                  style={[styles.statusChip, { backgroundColor: accent.bg }]}>
-                  <Text style={[styles.statusChipLabel, { color: accent.fg }]}>
-                    {formatAdminStatusLabel(row.status)}
-                  </Text>
-                  <Text style={styles.statusChipValue}>{row.count.toLocaleString()}</Text>
-                </View>
-              );
-            })
-          )}
+            <Text style={styles.statusChipValue}>{optInRate}%</Text>
+          </View>
         </View>
+        <Text style={styles.hint}>
+          Professionals who opted in to fill-in text alerts (CASL).
+        </Text>
       </View>
     </View>
   );

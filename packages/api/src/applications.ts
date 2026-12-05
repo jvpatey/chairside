@@ -1211,6 +1211,30 @@ export async function createApplication(
     }
   }
 
+  // Sourced listings are contact-only (phone / email / URL) — never in-app apply.
+  if (input.jobPostId) {
+    const { data: job } = await supabase
+      .from('job_posts')
+      .select('is_sourced')
+      .eq('id', input.jobPostId)
+      .maybeSingle();
+    if (job?.is_sourced === true) {
+      throw new Error('This listing is contact-only. Call or email the clinic from the role details.');
+    }
+  }
+  if (input.shiftPostId) {
+    const { data: shift } = await supabase
+      .from('shift_posts')
+      .select('is_sourced')
+      .eq('id', input.shiftPostId)
+      .maybeSingle();
+    if (shift?.is_sourced === true) {
+      throw new Error(
+        'This fill-in is contact-only. Call or email the clinic from the listing details.',
+      );
+    }
+  }
+
   if (input.shiftPostId && !input.screeningOnly) {
     const existing = await getWorkerShiftApplicationRecord(workerId, input.shiftPostId);
     if (existing) {

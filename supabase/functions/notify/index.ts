@@ -2191,11 +2191,16 @@ function shouldNotifyFillInShift(
   const status = record.status as string;
   if (status !== 'live') return false;
 
+  const isSourced = record.is_sourced === true;
   // Past-dated live posts belong in History — don't text the pool for them.
+  // Sourced ads may omit shift_date (schedule TBD) and still alert with a Details link.
   const shiftDate = typeof record.shift_date === 'string' ? record.shift_date.slice(0, 10) : '';
-  if (!shiftDate) return false;
-  const todayUtc = new Date().toISOString().slice(0, 10);
-  if (shiftDate < todayUtc) return false;
+  if (!shiftDate) {
+    if (!isSourced) return false;
+  } else {
+    const todayUtc = new Date().toISOString().slice(0, 10);
+    if (shiftDate < todayUtc) return false;
+  }
 
   if (becameLive(record, oldRecord)) return true;
 

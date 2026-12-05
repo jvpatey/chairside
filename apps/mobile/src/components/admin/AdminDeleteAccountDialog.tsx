@@ -5,14 +5,13 @@ import { StyleSheet, Text, TextInput, View, type TextStyle } from 'react-native'
 import { adminDeleteAccount } from '@chairside/api';
 
 import { OnboardingButton } from '@/components/onboarding/OnboardingButton';
-import { WebDialogShell } from '@/components/ui/WebDialogShell.web';
+import { DialogShell } from '@/components/ui/DialogShell';
 import {
   getAdminDeleteConfirmationPhrase,
   isAdminDeleteConfirmationMatch,
 } from '@/lib/adminDeleteConfirmation';
 import { radii } from '@/theme/tokens';
-import { fontRegular, fontSemibold, useTheme, useThemedStyles } from '@/theme';
-import { webTypography } from '@/theme/web';
+import { fontBold, fontRegular, fontSemibold, useTheme, useThemedStyles } from '@/theme';
 
 export type AdminDeleteTarget = {
   kind: 'clinic' | 'professional';
@@ -21,8 +20,8 @@ export type AdminDeleteTarget = {
   email: string | null;
   /** Secondary line, e.g. account type or roles. */
   detail: string;
-  /** Clinic plan; a non-free plan shows an app store subscription warning. */
-  plan?: string;
+  /** Unused fill-in credit balance; shown as a billing note when > 0. */
+  creditBalance?: number;
 };
 
 type AdminDeleteAccountDialogProps = {
@@ -70,7 +69,7 @@ export function AdminDeleteAccountDialog({
       backgroundColor: `${colors.destructive}18`,
     },
     title: {
-      ...webTypography.title,
+      fontFamily: fontBold,
       fontSize: 20,
       lineHeight: 26,
       letterSpacing: -0.35,
@@ -167,7 +166,7 @@ export function AdminDeleteAccountDialog({
   const matches = isAdminDeleteConfirmationMatch(typed, target.email);
   const isClinic = target.kind === 'clinic';
   const consequences = isClinic ? CLINIC_CONSEQUENCES : PROFESSIONAL_CONSEQUENCES;
-  const hasPaidPlan = isClinic && Boolean(target.plan) && target.plan !== 'free';
+  const hasUnusedCredits = isClinic && (target.creditBalance ?? 0) > 0;
 
   const handleClose = () => {
     if (isDeleting) return;
@@ -188,7 +187,7 @@ export function AdminDeleteAccountDialog({
   };
 
   return (
-    <WebDialogShell
+    <DialogShell
       visible
       onClose={handleClose}
       maxWidth={480}
@@ -226,12 +225,13 @@ export function AdminDeleteAccountDialog({
         ))}
       </View>
 
-      {hasPaidPlan ? (
+      {hasUnusedCredits ? (
         <View style={styles.warning}>
           <Ionicons name="warning-outline" size={16} color={colors.warning} />
           <Text style={styles.warningText}>
-            This clinic is on a paid plan. Deleting the account won’t cancel an App Store or Google
-            Play subscription.
+            This clinic still has {target.creditBalance} unused fill-in credit
+            {(target.creditBalance ?? 0) === 1 ? '' : 's'}. Deleting the account removes their
+            balance; App Store / Stripe purchases are not automatically refunded.
           </Text>
         </View>
       ) : null}
@@ -274,6 +274,6 @@ export function AdminDeleteAccountDialog({
           onPress={() => void handleDelete()}
         />
       </View>
-    </WebDialogShell>
+    </DialogShell>
   );
 }

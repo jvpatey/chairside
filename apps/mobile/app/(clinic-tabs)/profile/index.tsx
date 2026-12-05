@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
 
 import { ClinicProfileHero } from '@/components/clinic/ClinicProfileHero';
 import { DetailHeroSkeleton } from '@/components/ui/skeletons/DetailHeroSkeleton';
@@ -49,8 +49,7 @@ export default function ClinicAccountProfileScreen() {
   const { photoUri: memberPhotoUri } = useClinicMemberPhoto();
   const { isCompact, isTablet } = useResponsiveLayout();
   const { colors, isDark } = useTheme();
-  const showAdminEntry =
-    Platform.OS === 'web' && !isTablet && isPlatformAdminEmail(user?.email);
+  const showAdminEntry = !isTablet && isPlatformAdminEmail(user?.email);
   const groupsEnabled = isClinicGroupsEnabled();
   const textAlertsVerified = isClinicTextPhoneVerified(user, clinicProfile?.phone);
 

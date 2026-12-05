@@ -707,7 +707,7 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
   const isAdminActive = pathname.includes('/admin');
   // Owner-only: staff cannot buy fill-in credits.
   const showBillingEntry = role === 'clinic' && isOwner;
-  const showAdminEntry = isWeb && isPlatformAdminEmail(user?.email);
+  const showAdminEntry = isPlatformAdminEmail(user?.email);
 
   const clinicGroupName = organization?.name?.trim() || clinicProfile?.clinic_name?.trim() || null;
   const profileName =
