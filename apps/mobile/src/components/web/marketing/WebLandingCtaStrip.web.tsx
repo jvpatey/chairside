@@ -1,20 +1,22 @@
+import { FILL_IN_FREE_POSTS_PER_CLINIC } from '@chairside/config';
 import { router } from 'expo-router';
 import { Text, View } from 'react-native';
 
 import { OnboardingButton } from '@/components/onboarding/OnboardingButton';
 import { WebPageEnter } from '@/components/ui/WebPageEnter';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
-import { CONTENT_MAX_WIDTH } from '@/lib/breakpoints';
+import { CONTENT_MAX_WIDTH, getMarketingPageGutter } from '@/lib/breakpoints';
 import { webOnlyStyle } from '@/lib/webPressableStyles';
 import { useThemedStyles } from '@/theme';
 
 /** Slim closing conversion band — a strip, not a billboard. */
 export function WebLandingCtaStrip() {
-  const { isWide } = useResponsiveLayout();
+  const { isWide, width } = useResponsiveLayout();
+  const pageGutter = getMarketingPageGutter(width);
 
   const styles = useThemedStyles(({ colors, spacing, isDark }) => ({
     section: {
-      paddingHorizontal: spacing.lg,
+      paddingHorizontal: pageGutter,
       marginTop: spacing.lg,
       marginBottom: spacing.xl * 1.5,
       maxWidth: CONTENT_MAX_WIDTH.xwide,
@@ -81,7 +83,8 @@ export function WebLandingCtaStrip() {
           <View style={styles.copy}>
             <Text style={styles.title}>Need someone today?</Text>
             <Text style={styles.subtitle}>
-              Post a fill-in and nearby professionals get it by text. You choose who covers.
+              Clinics get {FILL_IN_FREE_POSTS_PER_CLINIC} free fill-ins to start. Post one and
+              nearby professionals get it by text.
             </Text>
           </View>
           <OnboardingButton

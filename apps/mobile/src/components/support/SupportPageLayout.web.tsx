@@ -11,7 +11,7 @@ import { WebMarketingNav } from '@/components/web/marketing/WebMarketingNav.web'
 import { WebPublicHeroAtmosphere } from '@/components/web/marketing/WebPublicHeroAtmosphere.web';
 import { SUPPORT_PAGE_CONTENT } from '@/content/legal/support';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
-import { CONTENT_MAX_WIDTH } from '@/lib/breakpoints';
+import { CONTENT_MAX_WIDTH, getMarketingPageGutter } from '@/lib/breakpoints';
 import { webScrollbarStyles } from '@/lib/webScrollbarStyles';
 import { radii } from '@/theme/tokens';
 import { useTheme, useThemedStyles } from '@/theme';
@@ -24,7 +24,8 @@ const FAQ_SECTIONS = SUPPORT_PAGE_CONTENT.sections.filter(
 export function SupportPageLayout() {
   const insets = useSafeAreaInsets();
   const { isDark } = useTheme();
-  const { isWide } = useResponsiveLayout();
+  const { isWide, width } = useResponsiveLayout();
+  const pageGutter = getMarketingPageGutter(width);
   const scrollY = useRef(new Animated.Value(0)).current;
 
   const styles = useThemedStyles(({ colors, spacing }) => ({
@@ -37,7 +38,7 @@ export function SupportPageLayout() {
       overflow: 'visible' as const,
       paddingTop: insets.top + 96,
       paddingBottom: spacing.xl,
-      paddingHorizontal: spacing.lg,
+      paddingHorizontal: pageGutter,
     },
     heroInner: {
       maxWidth: CONTENT_MAX_WIDTH.xwide,
@@ -58,7 +59,7 @@ export function SupportPageLayout() {
       maxWidth: CONTENT_MAX_WIDTH.xwide,
       width: '100%' as const,
       alignSelf: 'center' as const,
-      paddingHorizontal: spacing.lg,
+      paddingHorizontal: pageGutter,
       paddingBottom: spacing.xl,
       gap: spacing.xl,
     },

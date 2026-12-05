@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { CONTENT_MAX_WIDTH } from '@/lib/breakpoints';
+import { CONTENT_MAX_WIDTH, getMarketingPageGutter } from '@/lib/breakpoints';
 import {
   MARKETING_SECTION_SCROLL_OFFSET,
   useWebMarketingScroll,
 } from '@/components/web/marketing/WebMarketingScrollContext.web';
+import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { webOnlyStyle } from '@/lib/webPressableStyles';
 import { useThemedStyles } from '@/theme';
 
@@ -35,8 +36,10 @@ export function WebMarketingSection({
   sectionId,
 }: WebMarketingSectionProps) {
   const marketingScroll = useWebMarketingScroll();
+  const { width } = useResponsiveLayout();
+  const pageGutter = getMarketingPageGutter(width);
 
-  const styles = useThemedStyles(({ spacing }) => ({
+  const styles = useThemedStyles(() => ({
     bleed: {
       width: '100%' as const,
       alignSelf: 'stretch' as const,
@@ -49,7 +52,7 @@ export function WebMarketingSection({
       width: '100%' as const,
       maxWidth,
       alignSelf: 'center' as const,
-      paddingHorizontal: spacing.lg,
+      paddingHorizontal: pageGutter,
       position: 'relative' as const,
       zIndex: 1,
     },
