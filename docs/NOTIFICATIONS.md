@@ -113,11 +113,11 @@ Production should send SMS and push to all eligible users:
 
 ```bash
 supabase secrets set SMS_REPLY_ENABLED=true
-supabase secrets unset SMS_TEST_ALLOWLIST   # legacy secret; allowlist code removed
+supabase secrets unset SMS_TEST_ALLOWLIST   # when set, only listed phones get SMS (test gate)
 supabase secrets unset PUSH_DISABLED       # emergency Expo push kill switch — must not be "true"
 ```
 
-`PUSH_DISABLED=true` still pauses Expo push in `notify` if you need an emergency stop. Do not leave it set for launch.
+`SMS_TEST_ALLOWLIST` (comma-separated E.164 phones) restricts outbound SMS and inbound YES replies to those numbers only — unset it for full production. `PUSH_DISABLED=true` still pauses Expo push in `notify` if you need an emergency stop. Do not leave either set for launch.
 
 ## Supabase
 
