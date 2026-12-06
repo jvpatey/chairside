@@ -71,26 +71,74 @@ Store PNGs outside the repo or in a private `marketing/` folder if desired.
 
 ## App Review information
 
-**Notes for reviewer**
+**Notes for reviewer** (paste into App Store Connect → App Review Information → Notes)
 
 ```
-Chairside is a B2B staffing app for dental clinics and dental professionals in Canada.
+Chairside is a dental staffing platform for clinics and dental professionals in Canada. Primary use case: same-day fill-in coverage by text (SMS), with a companion app for details, messaging, and permanent roles. Two account types: Clinic (post fill-ins and roles) and Worker (receive fill-in texts, request cover, apply to roles). Both test accounts below have completed onboarding and are ready to use.
 
-Test accounts (provide real credentials before submit):
-- Clinic: clinic-review@example.com / <password>
-- Worker: worker-review@example.com / <password>
+SIGN-IN
+Use email and password on the Sign in screen (tap Sign in from the welcome screen). Sign in with Apple and Google are also available on iOS; email/password is the simplest path for review.
 
-Sign in with Apple and Google are available on iOS. Email/password also works.
+The clinic credentials are also entered in the Sign-In Information fields above. Use the worker credentials below to test the professional experience.
 
-Account deletion: Profile → Account → Delete account (two-step confirmation).
+CLINIC TEST ACCOUNT
+Email: apple-review-clinic@chairside.com
+Password: password
 
-Push notifications require physical device; in-app notifications work in simulator.
+After sign-in you will land on the clinic dashboard. Suggested flows:
 
-Support: https://<domain>/support
-Privacy: https://<domain>/privacy
+• Dashboard: clinic overview
+• Post a fill-in: Fill-ins tab → post a fill-in (same-day / short-notice)
+• Post a role: Roles tab → post a role (permanent roles are free, unlimited)
+• Applications: review cover requests / applicants
+• Messages: in-app messaging with candidates
+• Profile → Fill-in credits: free fill-in allowance and pay-per-fill-in credits (see In-App Purchase below)
+• Profile → Text alerts: clinic phone for cover-request texts
+• Profile → Account: settings and deletion
+
+WORKER TEST ACCOUNT
+Email: apple-review-worker@chairside.com
+Password: password
+
+Sign out of the clinic account first (Profile → Account → Sign out on this device), then sign in with the worker account.
+
+After sign-in you will land on the worker home. Suggested flows:
+
+• Fill-ins: pending / confirmed cover requests and nearby fill-ins
+• Roles: browse permanent roles (list and map)
+• Profile → Text alerts: optional SMS for fill-in offers (Reply YES to request cover; clinic confirms)
+• Profile → Profile: photo, resume, and professional background (application kit)
+• Apply / request cover on a posting
+• Messages and application inbox
+• Profile → Account: settings and deletion
+
+ACCOUNT DELETION (Guideline 5.1.1(v))
+Profile → Account → Delete account (two-step confirmation). Available for both clinic and worker accounts. Please do not delete these review accounts; contact us if you need a disposable account.
+
+PUSH NOTIFICATIONS
+Push requires a physical device and notification permission. In-app notifications work without push. Review can be completed using in-app notifications only.
+
+IN-APP PURCHASE (consumable — not a subscription)
+There is no auto-renewable subscription. Clinics buy consumable fill-in credits:
+
+• Product ID: fill_in_credit_single
+• Type: Consumable
+• Price: CA$4.99 (one credit = one live fill-in after the free allowance)
+
+Dental professionals are always free. Permanent role posting is free with no limits. Each clinic (or each location in a group) starts with free fill-ins; additional fill-ins use one credit when published.
+
+Profile → Fill-in credits shows balance and Buy 1 fill-in credit (StoreKit / RevenueCat). Core hire / apply / message flows do not require a purchase. Please do not complete a paid purchase for review unless needed to validate IAP.
+
+LOCATION
+The app may request location when using the map. Location is optional; browsing still works with profile addresses already on file.
+
+SUPPORT & LEGAL
+Support: https://chairsidedental.app/support
+Privacy: https://chairsidedental.app/privacy
+Terms: https://chairsidedental.app/terms
 ```
 
-Create dedicated review accounts with completed onboarding (clinic setup + worker setup + application kit).
+Create dedicated review accounts with completed onboarding (clinic setup + worker setup + application kit). Confirm the clinic account has unused free fill-ins (or credits) so reviewers can post a fill-in without buying.
 
 ## App Privacy (nutrition labels)
 
