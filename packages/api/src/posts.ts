@@ -79,6 +79,8 @@ export type ShiftPost = {
   shift_date: string | null;
   start_time: string | null;
   end_time: string | null;
+  /** Clinic fill-in where hours are to be discussed (times are null). */
+  hours_tbd?: boolean | null;
   compensation: string | null;
   urgency: ShiftUrgency;
   description: string | null;
@@ -133,8 +135,11 @@ export type CreateJobPostInput = {
 export type CreateShiftPostInput = {
   role_type: RoleType;
   shift_date: string;
-  start_time: string;
-  end_time: string;
+  /** Required unless hours_tbd is true. */
+  start_time?: string | null;
+  end_time?: string | null;
+  /** Hours to be discussed: times must be omitted. */
+  hours_tbd?: boolean;
   compensation?: string;
   urgency?: ShiftUrgency;
   description?: string;
@@ -419,8 +424,9 @@ export async function createShiftPost(
       posted_by_title: input.posted_by_title ?? null,
       role_type: input.role_type,
       shift_date: input.shift_date,
-      start_time: input.start_time,
-      end_time: input.end_time,
+      hours_tbd: input.hours_tbd === true,
+      start_time: input.hours_tbd ? null : (input.start_time ?? null),
+      end_time: input.hours_tbd ? null : (input.end_time ?? null),
       compensation: input.compensation ?? null,
       urgency: input.urgency ?? 'normal',
       description: input.description ?? null,
@@ -440,7 +446,7 @@ export async function getShiftPost(clinicId: string, shiftId: string): Promise<S
     .from('shift_posts')
     .select('*')
     .eq('id', shiftId)
-    .eq('clinic_id', clinicId)
+    .or(`clinic_id.eq.${clinicId},organization_id.eq.${clinicId}`)
     .maybeSingle();
 
   if (error) throw error;
@@ -459,8 +465,14 @@ export async function updateShiftPost(
 
   if (input.role_type !== undefined) patch.role_type = input.role_type;
   if (input.shift_date !== undefined) patch.shift_date = input.shift_date;
-  if (input.start_time !== undefined) patch.start_time = input.start_time;
-  if (input.end_time !== undefined) patch.end_time = input.end_time;
+  if (input.hours_tbd !== undefined) patch.hours_tbd = input.hours_tbd === true;
+  if (input.hours_tbd === true) {
+    patch.start_time = null;
+    patch.end_time = null;
+  } else {
+    if (input.start_time !== undefined) patch.start_time = input.start_time;
+    if (input.end_time !== undefined) patch.end_time = input.end_time;
+  }
   if (input.compensation !== undefined) patch.compensation = input.compensation || null;
   if (input.urgency !== undefined) patch.urgency = input.urgency;
   if (input.description !== undefined) patch.description = input.description || null;
@@ -471,7 +483,7 @@ export async function updateShiftPost(
     .from('shift_posts')
     .update(patch)
     .eq('id', shiftId)
-    .eq('clinic_id', clinicId)
+    .or(`clinic_id.eq.${clinicId},organization_id.eq.${clinicId}`)
     .select('*')
     .single();
 
@@ -485,6 +497,39 @@ export async function updateShiftPostStatus(
   status: ShiftPostStatus,
 ): Promise<ShiftPost> {
   return updateShiftPost(clinicId, shiftId, { status });
+}
+
+export type CloseShiftPostResult = {
+  shift: ShiftPost;
+  /** True when a live fill-in was closed within the grace window and its credit returned. */
+  refunded: boolean;
+};
+
+/**
+ * Close a fill-in. Uses the close_shift_post RPC (migration 144), which returns the charge
+ * when the fill-in was closed within 15 minutes of going live.
+ */
+export async function closeShiftPost(
+  clinicId: string,
+  shiftId: string,
+): Promise<CloseShiftPostResult> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.rpc('close_shift_post', {
+    p_shift_post_id: shiftId,
+  });
+
+  if (error) throw error;
+  const refunded = Boolean((data as { refunded?: boolean } | null)?.refunded);
+
+  const { data: shift, error: shiftError } = await supabase
+    .from('shift_posts')
+    .select('*')
+    .eq('id', shiftId)
+    .eq('clinic_id', clinicId)
+    .single();
+
+  if (shiftError) throw shiftError;
+  return { shift: shift as ShiftPost, refunded };
 }
 
 export async function deleteShiftPost(clinicId: string, shiftId: string): Promise<void> {
@@ -813,14 +858,30 @@ function attachSourcedClinic<T extends SourcedListingFields & { id: string }>(
   return { ...post, clinic };
 }
 
+/**
+ * Discover rows: sourced listings carry their own display clinic, while clinic-posted
+ * rows resolve through the province clinic summaries.
+ */
+function attachDiscoverClinic<
+  T extends SourcedListingFields & { id: string; clinic_id: string | null },
+>(posts: T[], clinicMap: Map<string, ClinicSummary>): Array<T & { clinic: ClinicSummary }> {
+  return posts
+    .map((post) => {
+      if (isSourcedListing(post)) return attachSourcedClinic(post);
+      const clinic = post.clinic_id ? clinicMap.get(post.clinic_id) : undefined;
+      return clinic ? { ...post, clinic } : null;
+    })
+    .filter((post): post is T & { clinic: ClinicSummary } => post != null);
+}
+
+/** Priority listings are removed: no post is featured, whatever the clinic's plan. */
 function attachPriorityListing<T extends { clinic_id: string | null }>(
   post: T,
-  planMap: Map<string, ClinicPlan>,
+  _planMap: Map<string, ClinicPlan>,
 ): T & { has_priority_listing: boolean } {
-  const plan = post.clinic_id ? planMap.get(post.clinic_id) : undefined;
   return {
     ...post,
-    has_priority_listing: plan === 'pro' || plan === 'group_pro',
+    has_priority_listing: false,
   };
 }
 
@@ -1137,22 +1198,17 @@ export async function listClinicDiscoverJobPosts(
   });
 
   if (error) throwWithMessage(error, 'Could not load discover.');
-  const posts = attachClinic((data ?? []) as JobPost[], clinicMap).filter(
+  const posts = attachDiscoverClinic((data ?? []) as JobPost[], clinicMap).filter(
     (job) => !isViewerOwnClinicPost(job, viewerClinicId),
   );
   const locationMap = await fetchPostLocationMap(posts.map((post) => post.location_id));
-  const planMap = await getClinicPlanMap(
-    posts.map((post) => post.clinic_id).filter((id): id is string => Boolean(id)),
-  );
-  const sortedPosts = sortPostsByClinicPlanPriority(posts, planMap, (left, right) =>
-    right.created_at.localeCompare(left.created_at),
-  );
-  return sortedPosts.map((post) =>
-    attachPriorityListing(
-      attachPostLocation({ ...post, screening_questions: [] }, locationMap),
-      planMap,
-    ),
-  );
+  // Priority listings are removed, so order by recency only (no plan-based boost).
+  return [...posts]
+    .sort((left, right) => right.created_at.localeCompare(left.created_at))
+    .map((post) => ({
+      ...attachPostLocation({ ...post, screening_questions: [] }, locationMap),
+      has_priority_listing: false,
+    }));
 }
 
 export async function listClinicDiscoverShiftPosts(
@@ -1166,18 +1222,21 @@ export async function listClinicDiscoverShiftPosts(
   });
 
   if (error) throwWithMessage(error, 'Could not load discover.');
-  const posts = attachClinic((data ?? []) as ShiftPost[], clinicMap).filter(
+  const posts = attachDiscoverClinic((data ?? []) as ShiftPost[], clinicMap).filter(
     (shift) => !isViewerOwnClinicPost(shift, viewerClinicId),
   );
   const locationMap = await fetchPostLocationMap(posts.map((post) => post.location_id));
-  const planMap = await getClinicPlanMap(
-    posts.map((post) => post.clinic_id).filter((id): id is string => Boolean(id)),
-  );
-  return sortPostsByClinicPlanPriority(posts, planMap, (left, right) => {
-    const dateCompare = (left.shift_date ?? '\uffff').localeCompare(right.shift_date ?? '\uffff');
-    if (dateCompare !== 0) return dateCompare;
-    return left.created_at.localeCompare(right.created_at);
-  }).map((post) => attachPriorityListing(attachPostLocation(post, locationMap), planMap));
+  // Priority listings are removed, so order by date only (no plan-based boost).
+  return [...posts]
+    .sort((left, right) => {
+      const dateCompare = (left.shift_date ?? '\uffff').localeCompare(right.shift_date ?? '\uffff');
+      if (dateCompare !== 0) return dateCompare;
+      return left.created_at.localeCompare(right.created_at);
+    })
+    .map((post) => ({
+      ...attachPostLocation(post, locationMap),
+      has_priority_listing: false,
+    }));
 }
 
 export async function getClinicDiscoverJobPost(
@@ -1334,6 +1393,7 @@ export type PublicShiftListing = PublicListingBase & {
   shift_date: string | null;
   start_time: string | null;
   end_time: string | null;
+  hours_tbd: boolean;
   compensation: string | null;
   urgency: ShiftUrgency | null;
 };
@@ -1382,6 +1442,7 @@ function mapPublicListing(raw: Record<string, unknown>): PublicListing | null {
       shift_date: asNullableString(raw.shift_date),
       start_time: asNullableString(raw.start_time),
       end_time: asNullableString(raw.end_time),
+      hours_tbd: raw.hours_tbd === true,
       compensation: asNullableString(raw.compensation),
       urgency: (asNullableString(raw.urgency) as ShiftUrgency | null) ?? null,
     };

@@ -8,7 +8,7 @@ import { isPlatformAdminEmail } from '@/lib/platformAdmin';
 import { getHomeRouteForRole } from '@/lib/routing';
 import { useTheme, useThemedStyles } from '@/theme';
 
-/** Web-only stats dashboard nested in worker tabs so the sidebar stays visible. */
+/** Allowlisted admin ops dashboard nested in worker tabs so the sidebar stays visible. */
 export default function WorkerAdminScreen() {
   const { session, profile, isAuthReady } = useAuth();
   const { colors } = useTheme();

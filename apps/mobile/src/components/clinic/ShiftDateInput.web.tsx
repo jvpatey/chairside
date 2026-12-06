@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { ChipSelector } from '@/components/clinic/ChipSelector';
@@ -45,11 +45,21 @@ export function ShiftDateInput({
   embedded = false,
   onPickerOpenChange,
 }: ShiftDateInputProps) {
-  const today = useMemo(() => startOfDay(new Date()), []);
   const [mode, setMode] = useState<ShiftDateMode>(() => resolveMode(value || todayISO()));
   const [customPickerOpen, setCustomPickerOpen] = useState(false);
-  const selectedDate = parseISODate(value) ?? today;
+  const selectedDate = parseISODate(value) ?? startOfDay(new Date());
   const minDate = todayISO();
+
+  // Keep chips aligned with the controlled value (draft load / parent overwrites).
+  useEffect(() => {
+    setMode(resolveMode(value || todayISO()));
+  }, [value]);
+
+  useEffect(() => {
+    return () => {
+      onPickerOpenChange?.(false);
+    };
+  }, [onPickerOpenChange]);
 
   const styles = useThemedStyles(({ colors, spacing, typography }) => ({
     wrap: { gap: spacing.sm },
@@ -74,15 +84,18 @@ export function ShiftDateInput({
     setMode(nextMode);
     if (nextMode === 'today') {
       setCustomPickerOpen(false);
+      onPickerOpenChange?.(false);
       onChange(todayISO());
       return;
     }
     if (nextMode === 'tomorrow') {
       setCustomPickerOpen(false);
-      onChange(toISODate(addDays(today, 1)));
+      onPickerOpenChange?.(false);
+      onChange(toISODate(addDays(startOfDay(new Date()), 1)));
       return;
     }
     setCustomPickerOpen(true);
+    onPickerOpenChange?.(true);
   };
 
   const handlePickerOpenChange = (open: boolean) => {

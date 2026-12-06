@@ -4,6 +4,8 @@ import {
   getClinicProfileByOrganizationId,
   getClinicWorkspace,
   isClinicGroupsEnabled,
+  isClinicProfileComplete,
+  upsertClinicProfile,
   type ClinicLocation,
   type ClinicMembership,
   type ClinicOrganization,
@@ -22,7 +24,6 @@ import {
 } from 'react';
 
 import { useAuth } from '@/contexts/AuthContext';
-import { isClinicMemberReadyToPost } from '@/lib/clinicManagerAccess';
 import { resolveActiveLocationId } from '@/lib/clinicLocationScope';
 import {
   loadStoredLocationScope,
@@ -206,6 +207,30 @@ export function ClinicProfileProvider({ children }: { children: ReactNode }) {
     };
   }, [user?.id, profile, profile?.role, isAuthReady]);
 
+  // The review step no longer finishes clinic setup, so stamp setup_completed_at as soon as the
+  // profile is complete. Listings (and fill-in SMS) only include clinics that have it set.
+  const autoStampAttemptedForRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isClinicProfileReady || !clinicProfile || clinicProfile.setup_completed_at) return;
+    const isOwner = !workspace?.isGroup || workspace.membership?.role === 'owner';
+    if (!isOwner) return;
+    if (!isClinicProfileComplete(clinicProfile, { locations: workspace?.locations ?? [] })) return;
+    if (autoStampAttemptedForRef.current === clinicProfile.id) return;
+    autoStampAttemptedForRef.current = clinicProfile.id;
+
+    void (async () => {
+      try {
+        await upsertClinicProfile(clinicProfile.id, {
+          setup_completed_at: new Date().toISOString(),
+        });
+        await refreshClinicProfile();
+      } catch {
+        // Allow a retry on the next profile load; listings stay hidden until this succeeds.
+        autoStampAttemptedForRef.current = null;
+      }
+    })();
+  }, [clinicProfile, isClinicProfileReady, refreshClinicProfile, workspace]);
+
   const accessibleLocations = useMemo(() => {
     if (!workspace) return [];
     return filterLocationsForMembership(workspace.locations, workspace.accessibleLocationIds);
@@ -234,13 +259,9 @@ export function ClinicProfileProvider({ children }: { children: ReactNode }) {
   const value = useMemo(() => {
     const isGroup = Boolean(workspace?.isGroup ?? clinicProfile?.account_type === 'group');
     const membershipRole = workspace?.membership?.role;
-    // Never default group members to owner — that sends managers down the owner setup path.
+    // A group account is one login; it is the owner membership when present.
     const isOwner = isGroup ? membershipRole === 'owner' : true;
     const locations = workspace?.locations ?? [];
-    const assignedLocationIds =
-      workspace?.membership?.location_ids?.length
-        ? workspace.membership.location_ids
-        : locations.map((location) => location.id).filter(Boolean);
 
     return {
       clinicProfile,
@@ -257,13 +278,7 @@ export function ClinicProfileProvider({ children }: { children: ReactNode }) {
       setLocationScope,
       scopedLocationIds,
       isClinicProfileReady,
-      isProfileComplete: isClinicMemberReadyToPost({
-        isGroup,
-        isOwner,
-        clinicProfile,
-        locations,
-        assignedLocationIds,
-      }),
+      isProfileComplete: isClinicProfileComplete(clinicProfile, { locations }),
       refreshClinicProfile,
     };
   }, [

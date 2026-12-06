@@ -41,6 +41,10 @@ type MasterDetailLayoutProps = {
    * Aligns rounded pane tops with the sidebar profile card.
    */
   alignToSidebar?: boolean;
+  /** Skip rounded-pane top inset when chrome above the split already provides spacing. */
+  flushTop?: boolean;
+  /** Equal-width master and detail panes (e.g. worker Fill-ins). */
+  equalPanes?: boolean;
 };
 
 /** Web master/detail with optional third context pane at xwide widths. */
@@ -55,6 +59,8 @@ export function MasterDetailLayout({
   onContextCollapsedChange,
   roundedPanes = false,
   alignToSidebar = false,
+  flushTop = false,
+  equalPanes = false,
 }: MasterDetailLayoutProps) {
   const insets = useSafeAreaInsets();
   const { colors, spacing } = useTheme();
@@ -71,9 +77,11 @@ export function MasterDetailLayout({
   const contextCollapsible = showContext && Boolean(onContextCollapsedChange);
   const contextExpanded = !contextCollapsed || !contextCollapsible;
   const contextPaneWidth = contextExpanded ? CONTEXT_WIDTH : CONTEXT_RAIL_WIDTH;
-  const roundedTopPadding = alignToSidebar
-    ? getWebTabletContentTopPadding(insets.top)
-    : spacing.md;
+  const roundedTopPadding = flushTop
+    ? 0
+    : alignToSidebar
+      ? getWebTabletContentTopPadding(insets.top)
+      : spacing.md;
 
   const styles = useThemedStyles(({ colors, spacing, radii, isDark }) => ({
     root: {
@@ -114,9 +122,11 @@ export function MasterDetailLayout({
       backgroundColor: colors.background,
     },
     masterFixed: {
-      width: masterWidth,
-      flexShrink: 0,
-      flexGrow: 0,
+      width: equalPanes ? undefined : masterWidth,
+      flex: equalPanes ? 1 : undefined,
+      flexShrink: equalPanes ? 1 : 0,
+      flexGrow: equalPanes ? 1 : 0,
+      minWidth: equalPanes ? 0 : undefined,
       ...(roundedPanes
         ? null
         : {
@@ -129,8 +139,8 @@ export function MasterDetailLayout({
       flex: 1,
       flexShrink: 1,
       flexGrow: 1,
-      minWidth: masterWidth,
-      maxWidth: '42%',
+      minWidth: equalPanes ? 0 : masterWidth,
+      maxWidth: equalPanes ? undefined : '42%',
       ...(roundedPanes
         ? null
         : {
@@ -146,9 +156,9 @@ export function MasterDetailLayout({
         : { backgroundColor: passThroughAtmosphere ? 'transparent' : colors.background }),
     },
     detailExpanded: {
-      flex: 1.45,
+      flex: equalPanes ? 1 : 1.45,
       flexShrink: 1,
-      flexGrow: 1.45,
+      flexGrow: equalPanes ? 1 : 1.45,
     },
     detailCompact: {
       flex: 1,

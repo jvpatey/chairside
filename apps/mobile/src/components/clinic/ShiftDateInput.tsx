@@ -1,5 +1,5 @@
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 
 import { ChipSelector } from '@/components/clinic/ChipSelector';
@@ -48,16 +48,26 @@ export function ShiftDateInput({
   const { colors } = useTheme();
   const brandColor = accent === 'secondary' ? colors.secondary : colors.primary;
   const brandSubtle = accent === 'secondary' ? colors.secondarySubtle : colors.primarySubtle;
-  const today = useMemo(() => startOfDay(new Date()), []);
   const [mode, setMode] = useState<ShiftDateMode>(() => resolveMode(value || todayISO()));
   const [showPicker, setShowPicker] = useState(false);
 
-  const selectedDate = parseISODate(value) ?? today;
-  const minDate = today;
+  const selectedDate = parseISODate(value) ?? startOfDay(new Date());
+  const minDate = startOfDay(new Date());
+
+  // Keep chip selection aligned with the controlled value (e.g. after async draft load).
+  useEffect(() => {
+    setMode(resolveMode(value || todayISO()));
+  }, [value]);
 
   useEffect(() => {
     onPickerOpenChange?.(mode === 'custom' && showPicker);
   }, [mode, showPicker, onPickerOpenChange]);
+
+  useEffect(() => {
+    return () => {
+      onPickerOpenChange?.(false);
+    };
+  }, [onPickerOpenChange]);
 
   const styles = useThemedStyles(({ colors, spacing, typography }) => ({
     wrap: {
@@ -116,7 +126,7 @@ export function ShiftDateInput({
 
     if (nextMode === 'tomorrow') {
       setShowPicker(false);
-      onChange(toISODate(addDays(today, 1)));
+      onChange(toISODate(addDays(startOfDay(new Date()), 1)));
       return;
     }
 

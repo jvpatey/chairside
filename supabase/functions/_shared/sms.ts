@@ -45,6 +45,13 @@ export function gsmLength(text: string): number {
   return length;
 }
 
+/** Segments Pingram bills for a GSM-7 message: 1 up to 160 septets, then 153 per segment. */
+export function smsSegmentCount(text: string): number {
+  const length = gsmLength(text);
+  if (length <= SMS_SEGMENT_LIMIT) return 1;
+  return Math.ceil(length / 153);
+}
+
 /** First candidate that fits within maxLength after sanitizing; otherwise the last (shortest) one. */
 export function fitSms(candidates: string[], maxLength = SMS_SEGMENT_LIMIT): string {
   const safe = candidates.map(toGsmSafeSms);
@@ -90,22 +97,34 @@ function truncateName(name: string, max = SMS_CLINIC_NAME_MAX): string {
   return `${trimmed.slice(0, max - 3).trimEnd()}...`;
 }
 
-function shiftDetails(input: {
+function formatReasonForSms(reason: string | null | undefined, max = 60): string | null {
+  const cleaned = reason?.replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, '');
+  if (!cleaned) return null;
+  return truncateName(cleaned, max);
+}
+
+export function formatShiftDetailsForSms(input: {
   shiftDate?: string | null;
   startTime?: string | null;
   endTime?: string | null;
+  /** Clinic chose "hours to be discussed" (times are null). */
+  hoursTbd?: boolean | null;
 }): string {
   const date = input.shiftDate?.trim() ? formatSmsDate(input.shiftDate) : null;
-  const range = formatSmsTimeRange(input.startTime, input.endTime);
+  const range = input.hoursTbd
+    ? 'hours to be discussed'
+    : formatSmsTimeRange(input.startTime, input.endTime);
   const parts = [date, range].filter(Boolean);
   return parts.length > 0 ? parts.join(', ') : 'schedule TBD';
 }
 
+const shiftDetails = formatShiftDetailsForSms;
+
 /**
- * Fill-in alert SMS. Drops location, then compensation, then shortens the clinic name to fit.
+ * Fill-in alert SMS. Leads with "New fill-in" / "Fill-in updated", then facts + CTA.
+ * Drops location, then compensation, then shortens the clinic name to fit.
  * Never drops the brand prefix, clinic, date, call to action, or opt-out text.
- * With a listing URL (alone or with a YES code), allows up to two GSM-7 segments.
- * When both replyCode and listingUrl are set, ships YES + Details link (companion pattern).
+ * A listing URL alone targets one GSM-7 segment; YES code plus link allows two.
  */
 export function buildFillInSms(input: {
   clinicName: string;
@@ -113,11 +132,12 @@ export function buildFillInSms(input: {
   shiftDate?: string | null;
   startTime?: string | null;
   endTime?: string | null;
+  hoursTbd?: boolean | null;
   compensation?: string | null;
   isUpdate?: boolean;
   /** When set, include "Reply YES {code} to request." */
   replyCode?: string | null;
-  /** Public listing URL (e.g. https://chairside.app/f/{id}). Kept alongside replyCode when both set. */
+  /** Public listing URL (e.g. https://chairsidedental.app/f/{id}). Kept alongside replyCode when both set. */
   listingUrl?: string | null;
   /**
    * CTA verb when listingUrl is set without a reply code. Default "Apply".
@@ -125,7 +145,7 @@ export function buildFillInSms(input: {
    */
   listingCta?: 'Apply' | 'Details' | null;
 }): string {
-  const verb = input.isUpdate ? 'updated' : 'posted';
+  const lead = input.isUpdate ? 'Fill-in updated' : 'New fill-in';
   const details = shiftDetails(input);
   const compensation = input.compensation?.trim();
   const compensationPart = compensation ? ` Pay: ${compensation}.` : '';
@@ -150,13 +170,26 @@ export function buildFillInSms(input: {
     callToAction = 'Open Chairside to apply.';
   }
 
-  const maxLength = listingUrl ? SMS_TWO_SEGMENT_LIMIT : SMS_SEGMENT_LIMIT;
-
   const build = (clinicName: string, withLocation: boolean, withCompensation: boolean) => {
     const locationPart = withLocation && location ? ` (${location})` : '';
     const payPart = withCompensation ? compensationPart : '';
-    return `Chairside: ${clinicName}${locationPart} ${verb} a fill-in for ${details}.${payPart} ${callToAction} Reply STOP to opt out.`;
+    return `Chairside: ${lead} at ${clinicName}${locationPart} for ${details}.${payPart} ${callToAction} Reply STOP to opt out.`;
   };
+
+  // Link without a YES code: aim for one segment, dropping copy before the link.
+  if (listingUrl && !replyCode) {
+    // Ultra-compact: keep the moment lead; bare URL (no Apply/Details label) for long links.
+    const compact = `Chairside: ${lead} ${truncateName(input.clinicName, 20)} ${details}. ${listingUrl} Reply STOP to opt out.`;
+    return fitSms([
+      build(input.clinicName, true, true),
+      build(input.clinicName, false, true),
+      build(input.clinicName, false, false),
+      build(truncateName(input.clinicName, 20), false, false),
+      compact,
+    ]);
+  }
+
+  const maxLength = listingUrl ? SMS_TWO_SEGMENT_LIMIT : SMS_SEGMENT_LIMIT;
 
   return fitSms(
     [
@@ -181,8 +214,8 @@ export function buildOutreachSms(input: {
     : '';
   const build = (clinicName: string) =>
     details
-      ? `Chairside: ${clinicName} sent you a fill-in request for ${details}. Open Chairside to reply. Reply STOP to opt out.`
-      : `Chairside: ${clinicName} sent you a fill-in request. Open Chairside to reply. Reply STOP to opt out.`;
+      ? `Chairside: ${clinicName} messaged you about a fill-in for ${details}. Open Chairside to reply. Reply STOP to opt out.`
+      : `Chairside: ${clinicName} messaged you about a fill-in. Open Chairside to reply. Reply STOP to opt out.`;
 
   return fitSms([build(input.clinicName), build(truncateName(input.clinicName))]);
 }
@@ -193,51 +226,127 @@ export function buildClinicCoverRequestSms(input: {
   shiftDate?: string | null;
   startTime?: string | null;
   endTime?: string | null;
+  hoursTbd?: boolean | null;
   decisionUrl: string;
+  /** 4-digit code the clinic replies with ("YES 4821" / "NO 4821"). Omit for link-only. */
+  replyCode?: string | null;
 }): string {
   const details = shiftDetails(input);
   const worker = input.workerName.trim() || 'A professional';
   const url = input.decisionUrl.trim();
-  const build = (name: string) =>
-    `Chairside: ${name} requested your fill-in for ${details}. Accept or decline: ${url}`;
+  const code = input.replyCode?.trim() ?? '';
 
+  if (!/^\d{4}$/.test(code)) {
+    const build = (name: string) =>
+      `Chairside: ${name} wants to cover ${details}. Accept or decline: ${url}`;
+    return fitSms(
+      [build(worker), build(truncateName(worker, 24))],
+      url ? SMS_TWO_SEGMENT_LIMIT : SMS_SEGMENT_LIMIT,
+    );
+  }
+
+  const reply = `Reply YES ${code} to accept or NO ${code} to decline.`;
+  const build = (name: string, withUrl: boolean) =>
+    `Chairside: ${name} wants to cover ${details}. ${reply}${
+      withUrl && url ? ` Or tap: ${url}` : ''
+    }`;
+  // Prefer the full text with the link; drop the link before dropping the reply instructions.
   return fitSms(
-    [build(worker), build(truncateName(worker, 24))],
+    [
+      build(worker, true),
+      build(truncateName(worker, 24), true),
+      build(worker, false),
+      build(truncateName(worker, 24), false),
+    ],
     url ? SMS_TWO_SEGMENT_LIMIT : SMS_SEGMENT_LIMIT,
   );
 }
 
-/** Worker SMS for fill-in accept / decline / filled outcomes. */
+/** Worker SMS for fill-in accept / decline / filled / cancelled / removed outcomes. */
 export function buildFillInDecisionSms(input: {
-  outcome: 'accepted' | 'declined' | 'filled';
+  outcome: 'accepted' | 'declined' | 'filled' | 'cancelled' | 'removed';
   clinicName: string;
   shiftDate?: string | null;
   startTime?: string | null;
   endTime?: string | null;
+  hoursTbd?: boolean | null;
+  reason?: string | null;
   detailsUrl?: string | null;
 }): string {
   const details = shiftDetails(input);
   const clinic = input.clinicName.trim() || 'A clinic';
   const url = input.detailsUrl?.trim() || null;
+  const reason = formatReasonForSms(input.reason);
+  const maxLength = url ? SMS_TWO_SEGMENT_LIMIT : SMS_SEGMENT_LIMIT;
+
+  if (input.outcome === 'cancelled' || input.outcome === 'removed') {
+    const verb = input.outcome === 'removed' ? 'removed' : 'cancelled';
+    const build = (clinicName: string, withReason: boolean, withUrl: boolean) => {
+      const reasonPart = withReason && reason ? ` (${reason})` : '';
+      const urlPart = withUrl && url ? ` ${url}` : '';
+      return `Chairside: Your fill-in at ${clinicName} for ${details} was ${verb}${reasonPart}.${urlPart}`;
+    };
+    return fitSms(
+      [
+        build(clinic, true, true),
+        build(truncateName(clinic, 28), true, true),
+        build(clinic, false, true),
+        build(truncateName(clinic, 28), false, true),
+        build(truncateName(clinic, 24), false, false),
+      ],
+      maxLength,
+    );
+  }
 
   let body: (clinicName: string) => string;
   if (input.outcome === 'accepted') {
     body = (clinicName) =>
       url
-        ? `Chairside: ${clinicName} confirmed you for ${details}. Details: ${url}`
-        : `Chairside: ${clinicName} confirmed you for ${details}. Open Chairside for details.`;
+        ? `Chairside: You're in for ${details} at ${clinicName}. Details: ${url}`
+        : `Chairside: You're in for ${details} at ${clinicName}. Open Chairside for details.`;
   } else if (input.outcome === 'filled') {
     body = (clinicName) =>
-      `Chairside: The fill-in at ${clinicName} for ${details} was covered by someone else.`;
+      `Chairside: That fill-in at ${clinicName} for ${details} was covered by someone else.`;
   } else {
     body = (clinicName) =>
       url
-        ? `Chairside: ${clinicName} declined your cover request for ${details}. ${url}`
-        : `Chairside: ${clinicName} declined your cover request for ${details}.`;
+        ? `Chairside: ${clinicName} passed on your cover request for ${details}. ${url}`
+        : `Chairside: ${clinicName} passed on your cover request for ${details}.`;
   }
 
+  return fitSms([body(clinic), body(truncateName(clinic))], maxLength);
+}
+
+/** Clinic SMS when a confirmed worker cancels a fill-in (shift reopens). */
+export function buildClinicFillInCancelledSms(input: {
+  workerName: string;
+  shiftDate?: string | null;
+  startTime?: string | null;
+  endTime?: string | null;
+  hoursTbd?: boolean | null;
+  reason?: string | null;
+  detailsUrl?: string | null;
+}): string {
+  const details = shiftDetails(input);
+  const worker = input.workerName.trim() || 'A candidate';
+  const url = input.detailsUrl?.trim() || null;
+  const reason = formatReasonForSms(input.reason);
+  const maxLength = url ? SMS_TWO_SEGMENT_LIMIT : SMS_SEGMENT_LIMIT;
+
+  const build = (name: string, withReason: boolean, withUrl: boolean) => {
+    const reasonPart = withReason && reason ? ` (${reason})` : '';
+    const urlPart = withUrl && url ? ` ${url}` : '';
+    return `Chairside: ${name} cancelled for ${details}${reasonPart}. Your shift is live again.${urlPart}`;
+  };
+
   return fitSms(
-    [body(clinic), body(truncateName(clinic))],
-    url ? SMS_TWO_SEGMENT_LIMIT : SMS_SEGMENT_LIMIT,
+    [
+      build(worker, true, true),
+      build(truncateName(worker, 24), true, true),
+      build(worker, false, true),
+      build(truncateName(worker, 24), false, true),
+      build(truncateName(worker, 24), false, false),
+    ],
+    maxLength,
   );
 }

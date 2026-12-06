@@ -2,9 +2,15 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { resolveAccentColor, resolveAccentSubtle } from '@/lib/accentColors';
+import {
+  resolveAccentColor,
+  resolveAccentOnColor,
+  resolveAccentPressed,
+  resolveAccentSubtle,
+} from '@/lib/accentColors';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import {
+  colorWithAlpha,
   fontRegular,
   fontSemibold,
   useTheme,
@@ -27,6 +33,16 @@ type DashboardQuickActionTileProps = {
   stacked?: boolean;
   /** Stacked phone tile even when the window is tablet-sized (marketing preview). */
   forcePhoneLayout?: boolean;
+  /**
+   * Filled brand-color tile (white text) so the action stands out from the surface cards.
+   * Falls back to the normal card while dimmed or disabled.
+   */
+  solid?: boolean;
+  /**
+   * Slim phone tile: icon + label on one line, description hidden. The label still feeds the
+   * accessibility label, so screen readers keep the full text.
+   */
+  dense?: boolean;
   onPress: () => void;
 };
 
@@ -41,28 +57,34 @@ export function DashboardQuickActionTile({
   accessibilityHint,
   stacked = false,
   forcePhoneLayout = false,
+  solid = false,
+  dense = false,
   onPress,
 }: DashboardQuickActionTileProps) {
   const { colors } = useTheme();
   const { isTablet } = useResponsiveLayout();
   const useStackedLayout = stacked || forcePhoneLayout;
-  const showChevron = Platform.OS !== 'web' && isTablet && !useStackedLayout;
+  const showChevron = Platform.OS !== 'web' && isTablet && !useStackedLayout && !dense;
   const isVisuallyMuted = disabled || dimmed;
+  const isSolid = solid && !isVisuallyMuted;
   const accent = variant === 'primary' ? 'primary' : 'secondary';
   const accentColor = resolveAccentColor(colors, accent);
   const accentSubtle = resolveAccentSubtle(colors, accent);
+  const accentOnColor = resolveAccentOnColor(colors, accent);
+  const accentPressed = resolveAccentPressed(colors, accent);
+  const solidDescriptionStyle = { color: accentOnColor, opacity: 0.85 };
 
   const styles = useThemedStyles(({ colors, spacing, radii }) => ({
     tile: {
       flex: 1,
       width: '100%' as const,
       borderRadius: radii.lg,
-      paddingHorizontal: useStackedLayout ? spacing.sm + 4 : spacing.md,
-      paddingVertical: compact ? spacing.sm + 2 : spacing.md,
+      paddingHorizontal: dense ? spacing.sm + 2 : useStackedLayout ? spacing.sm + 4 : spacing.md,
+      paddingVertical: dense ? spacing.sm : compact ? spacing.sm + 2 : spacing.md,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.separator,
       backgroundColor: colors.surface,
-      minHeight: compact ? 72 : useStackedLayout ? 104 : 76,
+      minHeight: dense ? 52 : compact ? 72 : useStackedLayout ? 104 : 76,
       justifyContent: 'center',
       ...webPointer(),
       ...webOnlyStyle({
@@ -82,9 +104,9 @@ export function DashboardQuickActionTile({
       gap: spacing.sm,
     },
     iconBadge: {
-      width: 36,
-      height: 36,
-      borderRadius: 10,
+      width: dense ? 28 : 36,
+      height: dense ? 28 : 36,
+      borderRadius: dense ? 8 : 10,
       alignItems: 'center',
       justifyContent: 'center',
       flexShrink: 0,
@@ -107,8 +129,8 @@ export function DashboardQuickActionTile({
       opacity: 0.52,
     },
     label: {
-      fontSize: useStackedLayout ? 14 : 15,
-      lineHeight: useStackedLayout ? 18 : 20,
+      fontSize: useStackedLayout || dense ? 14 : 15,
+      lineHeight: useStackedLayout || dense ? 18 : 20,
       fontFamily: fontSemibold,
       fontWeight: '600',
       color: colors.labelPrimary,
@@ -142,8 +164,12 @@ export function DashboardQuickActionTile({
       : 'Opens this section of the app');
 
   const iconBadge = (
-    <View style={[styles.iconBadge, { backgroundColor: accentSubtle }]}>
-      <Ionicons name={icon} size={18} color={accentColor} />
+    <View
+      style={[
+        styles.iconBadge,
+        { backgroundColor: isSolid ? colorWithAlpha(accentOnColor, 0.2) : accentSubtle },
+      ]}>
+      <Ionicons name={icon} size={18} color={isSolid ? accentOnColor : accentColor} />
     </View>
   );
 
@@ -157,18 +183,23 @@ export function DashboardQuickActionTile({
       onPress={handlePress}
       style={({ pressed, hovered }) => [
         styles.tile,
+        isSolid && { backgroundColor: accentColor, borderColor: 'transparent' },
         isVisuallyMuted && styles.tileDisabled,
-        isWeb && hovered && !pressed && !disabled && styles.tileHovered,
+        isWeb &&
+          hovered &&
+          !pressed &&
+          !disabled &&
+          (isSolid ? { backgroundColor: accentPressed } : styles.tileHovered),
         pressed && !disabled && styles.tilePressed,
       ]}>
       {useStackedLayout ? (
         <View style={styles.stacked}>
           {iconBadge}
           <View style={styles.stackedTextBlock}>
-            <Text style={styles.label} numberOfLines={2}>
+            <Text style={[styles.label, isSolid && { color: accentOnColor }]} numberOfLines={2}>
               {label}
             </Text>
-            <Text style={styles.description} numberOfLines={2}>
+            <Text style={[styles.description, isSolid && solidDescriptionStyle]} numberOfLines={2}>
               {description}
             </Text>
           </View>
@@ -177,15 +208,24 @@ export function DashboardQuickActionTile({
         <View style={styles.row}>
           {iconBadge}
           <View style={styles.textBlock}>
-            <Text style={styles.label} numberOfLines={1}>
+            <Text style={[styles.label, isSolid && { color: accentOnColor }]} numberOfLines={1}>
               {label}
             </Text>
-            <Text style={styles.description} numberOfLines={1}>
-              {description}
-            </Text>
+            {dense ? null : (
+              <Text
+                style={[styles.description, isSolid && solidDescriptionStyle]}
+                numberOfLines={1}>
+                {description}
+              </Text>
+            )}
           </View>
           {showChevron ? (
-            <Ionicons name="chevron-forward" size={18} color={colors.labelTertiary} style={styles.chevron} />
+            <Ionicons
+              name="chevron-forward"
+              size={18}
+              color={isSolid ? accentOnColor : colors.labelTertiary}
+              style={styles.chevron}
+            />
           ) : null}
         </View>
       )}

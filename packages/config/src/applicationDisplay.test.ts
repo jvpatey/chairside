@@ -8,6 +8,7 @@ import {
   formatPostTitleDisplay,
   isOpenClinicHiringPostStatus,
   isWorkerJobApplicationPipelineActive,
+  isWorkerFillInCoverRequestActive,
 } from './applicationDisplay';
 
 describe('formatISODateLabel', () => {
@@ -99,6 +100,42 @@ describe('isWorkerJobApplicationPipelineActive', () => {
       isWorkerJobApplicationPipelineActive({
         status: 'rejected',
         post_status: 'live',
+      }),
+    ).toBe(false);
+  });
+});
+
+describe('isWorkerFillInCoverRequestActive', () => {
+  it('keeps live pending cover requests active', () => {
+    expect(
+      isWorkerFillInCoverRequestActive({
+        status: 'applied',
+        post_status: 'live',
+        shift_post_id: 'shift-1',
+      }),
+    ).toBe(true);
+  });
+
+  it('drops cover requests when the fill-in is filled, closed, or deleted', () => {
+    expect(
+      isWorkerFillInCoverRequestActive({
+        status: 'applied',
+        post_status: 'filled',
+        shift_post_id: 'shift-1',
+      }),
+    ).toBe(false);
+    expect(
+      isWorkerFillInCoverRequestActive({
+        status: 'in_progress',
+        post_status: 'closed',
+        shift_post_id: 'shift-1',
+      }),
+    ).toBe(false);
+    expect(
+      isWorkerFillInCoverRequestActive({
+        status: 'applied',
+        post_status: null,
+        shift_post_id: null,
       }),
     ).toBe(false);
   });

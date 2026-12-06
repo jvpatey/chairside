@@ -1,6 +1,7 @@
 import { getErrorMessage } from '@chairside/api';
 import { useEffect, useState } from 'react';
 import {
+  Pressable,
   ScrollView,
   Text,
   TextInput,
@@ -18,53 +19,96 @@ import {
 } from '@/lib/adaptiveSheetBodyStyles';
 import { useTheme, useThemedStyles } from '@/theme';
 
-const MAX_MESSAGE_LENGTH = 500;
+const MAX_NOTE_LENGTH = 240;
+const OTHER_REASON = 'Other';
 
-type CancelFillInSheetMode = 'cancel' | 'delete';
+export type CancelFillInSheetMode = 'cancel' | 'delete' | 'worker_cancel';
 
 const COPY: Record<
   CancelFillInSheetMode,
   {
     title: string;
-    subtitle: (workerName: string) => string;
-    placeholder: string;
+    subtitle: (counterpartName: string) => string;
+    reasons: readonly string[];
+    notePlaceholder: string;
+    otherPlaceholder: string;
     submitLabel: string;
     submittingLabel: string;
     keepLabel: string;
-    requiredError: string;
+    reasonRequiredError: string;
+    otherRequiredError: string;
     submitError: string;
   }
 > = {
   cancel: {
     title: 'Cancel fill-in?',
     subtitle: (workerName) =>
-      `Let ${workerName} know why this confirmed fill-in is being cancelled. They will see this message on their application.`,
-    placeholder: 'Explain why the fill-in is being cancelled...',
+      `Pick a reason to cancel ${workerName}'s confirmed fill-in. We'll notify them by text and notification, and the shift will reopen.`,
+    reasons: [
+      'Schedule changed',
+      'No longer needed',
+      'Covered internally',
+      'Clinic closed',
+      OTHER_REASON,
+    ],
+    notePlaceholder: 'Add a short note (optional)...',
+    otherPlaceholder: 'Briefly explain why the fill-in is being cancelled...',
     submitLabel: 'Cancel fill-in',
     submittingLabel: 'Cancelling…',
     keepLabel: 'Keep fill-in',
-    requiredError: 'Add a message for the candidate before cancelling.',
+    reasonRequiredError: 'Select a reason before cancelling.',
+    otherRequiredError: 'Add a short reason before cancelling.',
     submitError: 'Could not cancel fill-in.',
   },
   delete: {
     title: 'Delete fill-in?',
     subtitle: (workerName) =>
-      `Let ${workerName} know why this fill-in is being removed. They will see this message in their history.`,
-    placeholder: 'Explain why the fill-in is being removed...',
+      `Pick a reason to remove ${workerName}'s confirmed fill-in. We'll notify them by text and notification.`,
+    reasons: [
+      'No longer needed',
+      'Schedule changed',
+      'Covered internally',
+      'Clinic closed',
+      OTHER_REASON,
+    ],
+    notePlaceholder: 'Add a short note (optional)...',
+    otherPlaceholder: 'Briefly explain why the fill-in is being removed...',
     submitLabel: 'Delete fill-in',
     submittingLabel: 'Deleting…',
     keepLabel: 'Keep fill-in',
-    requiredError: 'Add a message for the candidate before deleting.',
+    reasonRequiredError: 'Select a reason before deleting.',
+    otherRequiredError: 'Add a short reason before deleting.',
     submitError: 'Could not delete fill-in.',
+  },
+  worker_cancel: {
+    title: 'Cancel confirmed shift?',
+    subtitle: (clinicName) =>
+      `Let ${clinicName} know why you can't make it. We'll notify them by text and notification, and the shift will reopen.`,
+    reasons: [
+      'Schedule conflict',
+      'Feeling unwell',
+      'Family emergency',
+      'Travel issue',
+      OTHER_REASON,
+    ],
+    notePlaceholder: 'Add a short note (optional)...',
+    otherPlaceholder: "Briefly explain why you can't make this shift...",
+    submitLabel: 'Cancel shift',
+    submittingLabel: 'Cancelling…',
+    keepLabel: 'Keep shift',
+    reasonRequiredError: 'Select a reason before cancelling.',
+    otherRequiredError: 'Add a short reason before cancelling.',
+    submitError: 'Could not cancel shift.',
   },
 };
 
 export type CancelFillInSheetProps = {
   visible: boolean;
+  /** Candidate name (clinic modes) or clinic name (worker_cancel mode). */
   workerName: string;
   mode?: CancelFillInSheetMode;
   onClose: () => void;
-  onSubmit: (message: string) => Promise<void>;
+  onSubmit: (reason: string) => Promise<void>;
   variant?: 'sheet' | 'dialog';
 };
 
@@ -78,13 +122,15 @@ export function CancelFillInSheetBody({
 }: CancelFillInSheetProps) {
   const { colors } = useTheme();
   const isDialog = variant === 'dialog';
-  const [message, setMessage] = useState('');
+  const [selectedReason, setSelectedReason] = useState<string | null>(null);
+  const [note, setNote] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!visible) {
-      setMessage('');
+      setSelectedReason(null);
+      setNote('');
       setError(null);
       setIsSubmitting(false);
     }
@@ -112,12 +158,38 @@ export function CancelFillInSheetBody({
       lineHeight: 21,
       color: colors.labelSecondary,
     },
-    scroll: adaptiveSheetScroll(isDialog, 420),
+    scroll: adaptiveSheetScroll(isDialog, 440),
     scrollContent: adaptiveSheetScrollContent(isDialog, { gap: spacing.lg }),
     label: {
       fontSize: 13,
-      fontWeight: '600',
+      fontWeight: '600' as const,
       color: colors.labelSecondary,
+    },
+    chips: {
+      flexDirection: 'row' as const,
+      flexWrap: 'wrap' as const,
+      gap: spacing.sm,
+    },
+    chip: {
+      paddingHorizontal: 14,
+      paddingVertical: 9,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: colors.fieldBorder,
+      backgroundColor: colors.surfaceElevated,
+    },
+    chipSelected: {
+      borderColor: colors.primary,
+      backgroundColor: colors.primarySubtle,
+    },
+    chipText: {
+      fontSize: 14,
+      fontWeight: '500' as const,
+      color: colors.labelPrimary,
+    },
+    chipTextSelected: {
+      color: colors.primary,
+      fontWeight: '600' as const,
     },
     input: {
       fontSize: typography.body.fontSize,
@@ -128,8 +200,8 @@ export function CancelFillInSheetBody({
       paddingHorizontal: spacing.md,
       paddingVertical: 12,
       color: colors.labelPrimary,
-      minHeight: 120,
-      textAlignVertical: 'top',
+      minHeight: 88,
+      textAlignVertical: 'top' as const,
     },
     section: {
       gap: spacing.sm,
@@ -146,18 +218,29 @@ export function CancelFillInSheetBody({
   }));
 
   const copy = COPY[mode];
+  const isOtherSelected = selectedReason === OTHER_REASON;
 
   const handleSubmit = async () => {
-    const trimmed = message.trim();
-    if (!trimmed) {
-      setError(copy.requiredError);
+    const trimmedNote = note.trim();
+    if (!selectedReason) {
+      setError(copy.reasonRequiredError);
       return;
     }
+    if (isOtherSelected && !trimmedNote) {
+      setError(copy.otherRequiredError);
+      return;
+    }
+
+    const formattedReason = isOtherSelected
+      ? trimmedNote
+      : trimmedNote
+        ? `${selectedReason} — ${trimmedNote}`
+        : selectedReason;
 
     setError(null);
     setIsSubmitting(true);
     try {
-      await onSubmit(trimmed);
+      await onSubmit(formattedReason);
       onClose();
     } catch (submitError) {
       setError(getErrorMessage(submitError, copy.submitError));
@@ -179,20 +262,50 @@ export function CancelFillInSheetBody({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
         <View style={styles.section}>
-          <Text style={styles.label}>Message to candidate</Text>
-          <TextInput
-            style={styles.input}
-            value={message}
-            onChangeText={(value) => {
-              setMessage(value.slice(0, MAX_MESSAGE_LENGTH));
-              if (error) setError(null);
-            }}
-            placeholder={copy.placeholder}
-            placeholderTextColor={colors.labelTertiary}
-            multiline
-            editable={!isSubmitting}
-          />
+          <Text style={styles.label}>Reason</Text>
+          <View style={styles.chips}>
+            {copy.reasons.map((reason) => {
+              const selected = selectedReason === reason;
+              return (
+                <Pressable
+                  key={reason}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  disabled={isSubmitting}
+                  onPress={() => {
+                    setSelectedReason(reason);
+                    if (error) setError(null);
+                  }}
+                  style={[styles.chip, selected && styles.chipSelected]}>
+                  <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
+                    {reason}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
+
+        {selectedReason ? (
+          <View style={styles.section}>
+            <Text style={styles.label}>
+              {isOtherSelected ? 'Details' : 'Additional note (optional)'}
+            </Text>
+            <TextInput
+              style={styles.input}
+              value={note}
+              onChangeText={(value) => {
+                setNote(value.slice(0, MAX_NOTE_LENGTH));
+                if (error) setError(null);
+              }}
+              placeholder={isOtherSelected ? copy.otherPlaceholder : copy.notePlaceholder}
+              placeholderTextColor={colors.labelTertiary}
+              multiline
+              editable={!isSubmitting}
+            />
+          </View>
+        ) : null}
+
         {error ? <Text style={styles.error}>{error}</Text> : null}
       </ScrollView>
 

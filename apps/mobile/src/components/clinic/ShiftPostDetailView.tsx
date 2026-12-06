@@ -18,7 +18,11 @@ import { BadgeRow } from '@/components/ui/BadgeRow';
 import { FeaturedListingBadge } from '@/components/worker/FeaturedListingBadge';
 import { useFeaturedListingTreatment } from '@/components/worker/featuredListingTreatment';
 import { FILL_IN_ICON } from '@/lib/fillInIcons';
-import { formatShiftPostDateLabel, formatShiftPostRoleTitle } from '@/lib/shiftPostDisplay';
+import {
+  formatShiftPostDateLabel,
+  formatShiftPostRoleTitle,
+  HOURS_TO_BE_DISCUSSED_LABEL,
+} from '@/lib/shiftPostDisplay';
 import { formatTimeRangePreview } from '@/lib/time';
 import { fontBold, fontSemibold, useTheme, useThemedStyles, type GradientAccent } from '@/theme';
 
@@ -65,7 +69,9 @@ export function ShiftPostDetailView({
     accent === 'secondary' ? colors.secondarySubtle : colors.primarySubtle;
   const dateLabel = formatShiftPostDateLabel(shift.shift_date);
   const roleTitle = formatShiftPostRoleTitle(shift.role_type);
-  const hoursLabel = formatTimeRangePreview(shift.start_time, shift.end_time) ?? 'Hours TBD';
+  const hoursLabel = shift.hours_tbd
+    ? HOURS_TO_BE_DISCUSSED_LABEL
+    : (formatTimeRangePreview(shift.start_time, shift.end_time) ?? 'Hours TBD');
   const description = shift.description?.trim() || null;
   const matchableSoftware = (softwareUsed ?? []).filter(isMatchableSoftware);
   const softwareLabel =
@@ -76,6 +82,9 @@ export function ShiftPostDetailView({
   const styles = useThemedStyles(({ colors, spacing }) => ({
     wrap: {
       gap: spacing.lg,
+    },
+    embeddedWrap: {
+      gap: spacing.md,
     },
     heroRow: {
       flexDirection: 'row' as const,
@@ -151,8 +160,18 @@ export function ShiftPostDetailView({
   );
 
   if (variant === 'embedded') {
+    // The card header already shows date, hours, role, status and site, so the expanded
+    // body only adds what isn't visible there — and skips rows that have no value.
+    const embeddedFacts: { label: string; value: string }[] = [];
+    if (shift.compensation?.trim()) {
+      embeddedFacts.push({ label: 'Compensation', value: shift.compensation });
+    }
+    if (softwareLabel) {
+      embeddedFacts.push({ label: 'Software', value: softwareLabel });
+    }
+
     return (
-      <View style={styles.wrap}>
+      <View style={styles.embeddedWrap}>
         {viewCount != null ? (
           <FadeInSection delayMs={0}>
             <PostEngagementStrip
@@ -162,7 +181,18 @@ export function ShiftPostDetailView({
             />
           </FadeInSection>
         ) : null}
-        <FadeInSection delayMs={viewCount != null ? 40 : 0}>{detailRows}</FadeInSection>
+        {embeddedFacts.length > 0 ? (
+          <FadeInSection delayMs={viewCount != null ? 40 : 0}>
+            <CardDetailSection title="Details">
+              {embeddedFacts.map((fact, index) => (
+                <View key={fact.label}>
+                  {index > 0 ? <RowDivider /> : null}
+                  <DetailRow label={fact.label} value={fact.value} />
+                </View>
+              ))}
+            </CardDetailSection>
+          </FadeInSection>
+        ) : null}
         {description ? (
           <FadeInSection delayMs={80}>
             <CardDetailSection title="Notes">

@@ -18,9 +18,14 @@ type CoverageFeedSectionProps = {
   icon?: keyof typeof Ionicons.glyphMap;
   viewAllLabel?: string;
   onViewAll?: () => void;
+  /** Optional quieter action shown before View all (e.g. Clear all). */
+  secondaryActionLabel?: string;
+  onSecondaryAction?: () => void;
   children: ReactNode;
   /** Quieter section chrome for secondary feeds (roles). */
   quiet?: boolean;
+  /** Smaller heading only (16pt), keeping the section's accent chrome. */
+  compact?: boolean;
 };
 
 /** Home feed section — title row + list, no nested file-tab well. */
@@ -31,9 +36,13 @@ export function CoverageFeedSection({
   icon = 'time-outline',
   viewAllLabel = 'View all',
   onViewAll,
+  secondaryActionLabel,
+  onSecondaryAction,
   children,
   quiet = false,
+  compact = false,
 }: CoverageFeedSectionProps) {
+  const smallHeading = quiet || compact;
   const { colors } = useTheme();
   const accentColor = resolveAccentColor(colors, accent);
   const accentSubtle = resolveAccentSubtle(colors, accent);
@@ -60,8 +69,8 @@ export function CoverageFeedSection({
     title: {
       flex: 1,
       minWidth: 0,
-      fontSize: quiet ? 16 : 18,
-      lineHeight: quiet ? 22 : 24,
+      fontSize: smallHeading ? 16 : 18,
+      lineHeight: smallHeading ? 22 : 24,
       fontFamily: fontSemibold,
       fontWeight: '600' as const,
       color: colors.labelPrimary,
@@ -91,6 +100,13 @@ export function CoverageFeedSection({
       fontWeight: '600' as const,
       color: accentColor,
     },
+    secondaryActionLabel: {
+      fontSize: 14,
+      lineHeight: 18,
+      fontFamily: fontSemibold,
+      fontWeight: '600' as const,
+      color: colors.labelSecondary,
+    },
     body: {
       gap: spacing.sm,
       width: '100%' as const,
@@ -114,6 +130,19 @@ export function CoverageFeedSection({
           <View style={styles.countPill}>
             <Text style={styles.countText}>{count}</Text>
           </View>
+        ) : null}
+        {onSecondaryAction && secondaryActionLabel && (typeof count !== 'number' || count > 0) ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={secondaryActionLabel}
+            onPress={onSecondaryAction}
+            style={({ pressed, hovered }) => [
+              styles.viewAll,
+              webHover(hovered, pressed, webListRowHoverStyles(colors)),
+              pressed && { opacity: 0.85 },
+            ]}>
+            <Text style={styles.secondaryActionLabel}>{secondaryActionLabel}</Text>
+          </Pressable>
         ) : null}
         {onViewAll && (typeof count !== 'number' || count > 0) ? (
           <Pressable

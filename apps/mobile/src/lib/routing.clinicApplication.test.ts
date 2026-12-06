@@ -3,27 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   getClinicApplicationRoute,
   getClinicApplicationsRoute,
-  getClinicDiscoverClinicProfileRoute,
-  getClinicDiscoverRoute,
   getClinicRoleApplicationsRoute,
   getWorkerClinicProfileRoute,
   navigateAfterClinicApplication,
-  navigateAfterClinicDiscover,
   navigateAfterRoleApplicants,
 } from './routing';
-
-describe('getClinicDiscoverRoute', () => {
-  it('includes tab and return target for mobile entry points', () => {
-    expect(getClinicDiscoverRoute('roles', 'postings-tab')).toEqual({
-      pathname: '/(clinic-tabs)/discover',
-      params: { tab: 'roles', returnTo: 'postings-tab' },
-    });
-    expect(getClinicDiscoverRoute('fill-ins', 'fill-ins-tab')).toEqual({
-      pathname: '/(clinic-tabs)/discover',
-      params: { tab: 'fill-ins', returnTo: 'fill-ins-tab' },
-    });
-  });
-});
 
 describe('clinic profile routes', () => {
   it('puts the clinic id in the worker path so it is not dropped from job detail', () => {
@@ -31,28 +15,6 @@ describe('clinic profile routes', () => {
     expect(
       getWorkerClinicProfileRoute('clinic-1', { returnTo: 'job-detail', jobId: 'job-1' }),
     ).toBe('/(tabs)/clinic/clinic-1?returnTo=job-detail&jobId=job-1');
-  });
-
-  it('puts the clinic id in the clinic-side path', () => {
-    expect(getClinicDiscoverClinicProfileRoute('clinic-1', { fromJobId: 'job-1' })).toBe(
-      '/(clinic-tabs)/clinic/clinic-1?fromJobId=job-1',
-    );
-    expect(getClinicDiscoverClinicProfileRoute('clinic-1', { fromShiftId: 'shift-1' })).toBe(
-      '/(clinic-tabs)/clinic/clinic-1?fromShiftId=shift-1',
-    );
-  });
-});
-
-describe('navigateAfterClinicDiscover', () => {
-  it('returns to postings or fill-ins tabs', () => {
-    const router = { replace: vi.fn(), back: vi.fn(), canGoBack: vi.fn(() => false) };
-
-    navigateAfterClinicDiscover(router, 'postings-tab');
-    expect(router.replace).toHaveBeenCalledWith('/(clinic-tabs)/postings');
-
-    router.replace.mockClear();
-    navigateAfterClinicDiscover(router, 'fill-ins-tab');
-    expect(router.replace).toHaveBeenCalledWith('/(clinic-tabs)/fill-ins');
   });
 });
 

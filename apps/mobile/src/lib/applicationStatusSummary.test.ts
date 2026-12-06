@@ -105,4 +105,30 @@ describe('getApplicationStatusSummary confirmed fill-ins', () => {
     expect(clinicSummary?.headline).toBe('Filled in');
     expect(clinicSummary?.description).toBe('Alex filled in on this day.');
   });
+
+  it('shows the reason when a candidate cancels a confirmed fill-in', () => {
+    const clinicSummary = getApplicationStatusSummary(
+      {
+        status: 'rejected',
+        postType: 'shift',
+        statusClosedBy: 'worker',
+        statusNote: 'Feeling unwell',
+      },
+      'clinic',
+    );
+    const workerSummary = getApplicationStatusSummary(
+      {
+        status: 'rejected',
+        postType: 'shift',
+        statusClosedBy: 'worker',
+        statusNote: 'Feeling unwell',
+      },
+      'worker',
+    );
+
+    expect(clinicSummary?.headline).toBe('Candidate cancelled shift');
+    expect(clinicSummary?.description).toBe('Feeling unwell');
+    expect(workerSummary?.headline).toBe('Shift cancelled');
+    expect(workerSummary?.description).toBe('Feeling unwell');
+  });
 });

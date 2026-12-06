@@ -12,7 +12,7 @@ import {
   navigateAfterFillInSave,
   type FillInReturnTarget,
 } from '@/lib/routing';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { ChipSelector } from '@/components/clinic/ChipSelector';
@@ -25,8 +25,9 @@ import { FormScreen } from '@/components/ui/FormScreen';
 import { PageLoadingDetail } from '@/components/ui/PageLoadingState';
 import { FormErrorBanner } from '@/components/ui/FormErrorBanner';
 import { FormSectionHeader } from '@/components/ui/FormSectionHeader';
-import { PlanUpgradeCallout } from '@/components/billing/PlanUpgradeCallout';
+import { SettingsToggleRow } from '@/components/ui/SettingsToggleRow';
 import { FillInSmsPreview } from '@/components/worker/FillInSmsPreview';
+import { buildFillInSmsPreviewBody } from '@/lib/fillInSmsPreview';
 import { useAuth } from '@/contexts/AuthContext';
 import { useClinicProfile } from '@/contexts/ClinicProfileContext';
 import { useClinicActingContext } from '@/hooks/useClinicActingContext';
@@ -36,11 +37,9 @@ import { useFormSectionScroll } from '@/hooks/useFormSectionScroll';
 import { getSetupEditRoute } from '@/hooks/useSetupEditMode';
 import { usePostingFormScreenProps } from '@/hooks/usePostingFormScreenProps';
 import { todayISO } from '@/lib/dates';
-import {
-  getClinicPostingLimitReachedMessage,
-  getClinicPostingLimitTitle,
-  isFillInPostingLimitReached,
-} from '@/lib/clinicPlanPresentation';
+import { isPastShiftDate } from '@/lib/fillInFilters';
+import { useFillInPostingState } from '@/hooks/useFillInPostingState';
+import { fillInNeedsPurchase, getFillInCostLine } from '@/lib/fillInPostingState';
 import { showFormError } from '@/lib/formErrors';
 import { isValidTimeRange, normalizeTime24h, parseTime24h } from '@/lib/time';
 import { webPointer } from '@/lib/webPressableStyles';
@@ -52,6 +51,7 @@ function applyShiftToForm(shift: ShiftPost) {
   return {
     roleType: shift.role_type,
     shiftDate: shift.shift_date ?? '',
+    hoursTbd: shift.hours_tbd === true,
     startTime: normalizeTime24h(shift.start_time),
     endTime: normalizeTime24h(shift.end_time),
     compensation: shift.compensation ?? '',
@@ -68,7 +68,7 @@ export default function PostShiftScreen() {
     isGroup,
   } = useClinicActingContext();
   const { clinicProfile } = useClinicProfile();
-  const { billing, upgradePrompt, showPublishUpgrade, handleBillingError } = useClinicUpgradePrompt();
+  const { upgradePrompt, showPublishUpgrade, handleBillingError } = useClinicUpgradePrompt();
   const { colors } = useTheme();
   const brandColor = colors.secondary;
   const brandSubtle = colors.secondarySubtle;
@@ -85,6 +85,7 @@ export default function PostShiftScreen() {
 
   const [roleType, setRoleType] = useState<RoleType>('hygienist');
   const [shiftDate, setShiftDate] = useState(todayISO());
+  const [hoursTbd, setHoursTbd] = useState(false);
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
   const [compensation, setCompensation] = useState('');
@@ -94,13 +95,22 @@ export default function PostShiftScreen() {
     resolveActiveLocationId(locationScope, accessibleLocations),
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submittingMode, setSubmittingMode] = useState<'live' | 'draft' | null>(null);
+  const [editingStatus, setEditingStatus] = useState<ShiftPost['status'] | null>(null);
   const [isLoading, setIsLoading] = useState(isEditing);
   const [formKey, setFormKey] = useState(0);
   const [formError, setFormError] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const countsTowardLimit = shiftDate.trim() >= todayISO();
-  const fillInLimitReached =
-    !isEditing && countsTowardLimit && isFillInPostingLimitReached(billing);
+  // Prevent draft reloads (e.g. late clinicId) from wiping date/hours the clinic already edited.
+  const loadedShiftIdRef = useRef<string | null>(null);
+  const formDirtyRef = useRef(false);
+  // New fill-ins dated today or later use a free post or a credit when they go live.
+  const chargesFillIn = !isEditing && shiftDate.trim() >= todayISO();
+  // Per-post pricing (not the legacy billing flag) decides whether this post needs a purchase.
+  const { state: fillInState, refresh: refreshFillInState } = useFillInPostingState(
+    locationId,
+    !isEditing,
+  );
   const hasClinicPhone = Boolean(clinicProfile?.phone?.trim());
   const needsLocationPicker = accessibleLocations.length > 1;
   const phoneSettingsHref = useMemo(
@@ -112,7 +122,12 @@ export default function PostShiftScreen() {
     [isGroup],
   );
 
+  const markFormDirty = useCallback(() => {
+    formDirtyRef.current = true;
+  }, []);
+
   const handleCompensationChange = useCallback((value: string) => {
+    formDirtyRef.current = true;
     setCompensation(value);
     setFormError(null);
   }, []);
@@ -178,17 +193,37 @@ export default function PostShiftScreen() {
     optionalBlock: {
       gap: spacing.md,
     },
+    footer: {
+      gap: spacing.md,
+    },
+    footerRow: {
+      flexDirection: 'row' as const,
+      gap: spacing.sm,
+    },
+    footerPrimary: {
+      flex: 1.5,
+    },
+    costLine: {
+      ...typography.subtitle,
+      fontSize: 14,
+      lineHeight: 20,
+      color: colors.labelSecondary,
+      textAlign: 'center' as const,
+    },
   }));
 
   const loadShift = useCallback(async () => {
-    if (!shiftId || !user?.id) {
-      setIsLoading(false);
+    if (!shiftId || !user?.id || !clinicId) {
+      if (!isEditing) setIsLoading(false);
       return;
     }
 
+    // Same draft already hydrated — don't stomp in-progress edits when deps refresh.
+    if (loadedShiftIdRef.current === shiftId) return;
+
     setIsLoading(true);
     try {
-      const shift = await getShiftPost(clinicId ?? user.id, shiftId);
+      const shift = await getShiftPost(clinicId, shiftId);
       if (!shift) {
         const message = 'This shift may have been removed.';
         setFormError(showFormError(message, { title: 'Fill-in not found' }));
@@ -196,9 +231,18 @@ export default function PostShiftScreen() {
         return;
       }
 
+      // A slow response must not overwrite date/hours the clinic already changed.
+      if (formDirtyRef.current) {
+        setEditingStatus(shift.status);
+        loadedShiftIdRef.current = shiftId;
+        return;
+      }
+
+      setEditingStatus(shift.status);
       const form = applyShiftToForm(shift);
       setRoleType(form.roleType);
       setShiftDate(form.shiftDate);
+      setHoursTbd(form.hoursTbd);
       setStartTime(form.startTime);
       setEndTime(form.endTime);
       setCompensation(form.compensation);
@@ -206,6 +250,8 @@ export default function PostShiftScreen() {
       setShowOptionalDetails(Boolean(form.compensation.trim() || form.description.trim()));
       setLocationId(shift.location_id ?? null);
       setFormKey((current) => current + 1);
+      loadedShiftIdRef.current = shiftId;
+      formDirtyRef.current = false;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Please try again.';
       setFormError(showFormError(message, { title: 'Could not load fill-in' }));
@@ -213,13 +259,21 @@ export default function PostShiftScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [clinicId, handleBack, shiftId, user?.id]);
+  }, [clinicId, handleBack, isEditing, shiftId, user?.id]);
+
+  useEffect(() => {
+    loadedShiftIdRef.current = null;
+    formDirtyRef.current = false;
+  }, [shiftId]);
 
   useEffect(() => {
     void loadShift();
   }, [loadShift]);
 
-  const handleSubmit = async () => {
+  const submitInFlightRef = useRef(false);
+
+  const handleSubmit = async (mode: 'live' | 'draft') => {
+    if (submitInFlightRef.current) return;
     if (!user?.id || !clinicId || !shiftDate.trim()) {
       const message = 'Select a shift date to continue.';
       setFormError(showFormError(message));
@@ -234,50 +288,96 @@ export default function PostShiftScreen() {
       return;
     }
 
-    if (!parseTime24h(startTime) || !parseTime24h(endTime)) {
-      const message = 'Choose a valid start and end time.';
-      setFormError(showFormError(message, { title: 'Invalid times' }));
-      scrollToFirstSection(['hours']);
+    // Drafts are work in progress — times are only required to go live.
+    if (mode === 'live' && !hoursTbd) {
+      if (!parseTime24h(startTime) || !parseTime24h(endTime)) {
+        const message = 'Choose a valid start and end time.';
+        setFormError(showFormError(message, { title: 'Invalid times' }));
+        scrollToFirstSection(['hours']);
+        return;
+      }
+
+      if (!isValidTimeRange(startTime, endTime)) {
+        const message = 'End time must be after start time.';
+        setFormError(showFormError(message, { title: 'Invalid times' }));
+        scrollToFirstSection(['hours']);
+        return;
+      }
+    }
+
+    if (mode === 'live' && isPastShiftDate(shiftDate.trim())) {
+      const message = 'Choose today or a future date before publishing.';
+      setFormError(showFormError(message, { title: 'Shift date is in the past' }));
+      scrollToFirstSection(['date']);
       return;
     }
 
-    if (!isValidTimeRange(startTime, endTime)) {
-      const message = 'End time must be after start time.';
-      setFormError(showFormError(message, { title: 'Invalid times' }));
-      scrollToFirstSection(['hours']);
-      return;
-    }
-
-    const countsTowardLimit = shiftDate.trim() >= todayISO();
-    if (!isEditing && countsTowardLimit && billing && !billing.canPublishFillIn) {
-      showPublishUpgrade('fill-in');
-      return;
-    }
-
+    submitInFlightRef.current = true;
     setIsSubmitting(true);
+    setSubmittingMode(mode);
     setFormError(null);
+    // Publishing a saved draft goes live too, so it gets the same pricing check.
+    const publishingDraft = isDraftEdit && mode === 'live';
+
     try {
+      // Re-check per-post pricing right before going live. Drafts are free and skip this.
+      // If the clinic has to buy, the prompt re-submits this post once the credit is granted.
+      if (mode === 'live' && (chargesFillIn || publishingDraft)) {
+        const fresh = await refreshFillInState();
+        if (fresh && fillInNeedsPurchase(fresh)) {
+          showPublishUpgrade('fill-in', {
+            onPurchased: () => {
+              void submitRef.current('live');
+            },
+          });
+          return;
+        }
+      }
+
+      const nextShiftDate = shiftDate.trim();
       const payload = {
         role_type: roleType,
-        shift_date: shiftDate.trim(),
-        start_time: startTime.trim(),
-        end_time: endTime.trim(),
+        shift_date: nextShiftDate,
+        hours_tbd: hoursTbd,
+        start_time: hoursTbd ? null : startTime.trim() || null,
+        end_time: hoursTbd ? null : endTime.trim() || null,
         compensation: compensation.trim() || undefined,
         description: description.trim() || undefined,
         ...(needsLocationPicker || locationId ? { location_id: locationId } : {}),
+        // One write when publishing a draft so date/hours and status can't diverge.
+        ...(publishingDraft ? { status: 'live' as const } : {}),
       };
 
       if (isEditing && shiftId) {
-        await updateShiftPost(clinicId, shiftId, payload);
-        navigateAfterFillInSave(router, resolvedReturnTo);
+        const saved = await updateShiftPost(clinicId, shiftId, payload);
+        if (saved.shift_date !== nextShiftDate) {
+          throw new Error('Shift date did not save. Check the date and try again.');
+        }
+        if (publishingDraft && saved.status !== 'live') {
+          throw new Error('Fill-in did not go live. Please try publishing again.');
+        }
+        if (publishingDraft) {
+          navigateAfterFillInSave(router, resolvedReturnTo, { posted: true });
+        } else if (isDraftEdit) {
+          navigateAfterFillInSave(router, resolvedReturnTo, { draft: true });
+        } else {
+          navigateAfterFillInSave(router, resolvedReturnTo);
+        }
       } else {
-        await createShiftPost(clinicId, {
+        const created = await createShiftPost(clinicId, {
           ...payload,
-          status: 'live',
+          status: mode === 'draft' ? 'draft' : 'live',
           organization_id: clinicId,
           location_id: locationId ?? accessibleLocations[0]?.id ?? null,
         });
-        navigateAfterFillInSave(router, resolvedReturnTo, { posted: true });
+        if (created.shift_date !== nextShiftDate) {
+          throw new Error('Shift date did not save. Check the date and try again.');
+        }
+        if (mode === 'draft') {
+          navigateAfterFillInSave(router, resolvedReturnTo, { draft: true });
+        } else {
+          navigateAfterFillInSave(router, resolvedReturnTo, { posted: true });
+        }
       }
     } catch (error) {
       if (handleBillingError(error)) {
@@ -290,25 +390,124 @@ export default function PostShiftScreen() {
         }),
       );
     } finally {
+      submitInFlightRef.current = false;
       setIsSubmitting(false);
+      setSubmittingMode(null);
     }
   };
 
+  // The prompt's auto-post calls this through a ref so it always uses the latest form values.
+  const submitRef = useRef<(mode: 'live' | 'draft') => Promise<void>>(async () => {});
+  useEffect(() => {
+    submitRef.current = handleSubmit;
+  });
+
+  const isDraftEdit = isEditing && editingStatus === 'draft';
+  const needsPurchase =
+    (chargesFillIn || isDraftEdit) && fillInNeedsPurchase(fillInState);
+  const costLine = chargesFillIn && fillInState ? getFillInCostLine(fillInState) : null;
+
+  // Live mirror of the alert text professionals will receive, updated as the form changes.
+  const smsPreviewBody = useMemo(
+    () =>
+      buildFillInSmsPreviewBody({
+        clinicName: clinicProfile?.clinic_name,
+        city: clinicProfile?.city,
+        province: clinicProfile?.province,
+        shiftDate,
+        startTime,
+        endTime,
+        hoursTbd,
+        compensation,
+      }),
+    [
+      clinicProfile?.clinic_name,
+      clinicProfile?.city,
+      clinicProfile?.province,
+      shiftDate,
+      startTime,
+      endTime,
+      hoursTbd,
+      compensation,
+    ],
+  );
+
+  // Primary + secondary share one row to save vertical space (shorter labels fit).
+  const sideBySide = !isEditing || isDraftEdit;
+
+  const submitLabel = isSubmitting
+    ? isDraftEdit
+      ? submittingMode === 'live'
+        ? 'Publishing…'
+        : 'Saving…'
+      : isEditing
+        ? 'Saving…'
+        : 'Publishing…'
+    : isDraftEdit
+      ? needsPurchase
+        ? sideBySide
+          ? 'Buy a fill-in'
+          : 'Buy a fill-in to publish'
+        : sideBySide
+          ? 'Publish fill-in'
+          : 'Publish & text matching professionals'
+      : isEditing
+        ? 'Save changes'
+        : needsPurchase
+          ? sideBySide
+            ? 'Buy a fill-in'
+            : 'Buy a fill-in to post'
+          : sideBySide
+            ? 'Post fill-in'
+            : 'Post & text matching professionals';
+
   const submitButton = (
     <OnboardingButton
-      label={
-        isSubmitting
-          ? isEditing
-            ? 'Saving…'
-            : 'Publishing…'
-          : isEditing
-            ? 'Save changes'
-            : 'Post & text matching professionals'
-      }
-      disabled={isSubmitting || fillInLimitReached || pickerOpen}
+      label={submitLabel}
+      disabled={isSubmitting || pickerOpen}
       accent={FILL_IN_ACCENT}
-      onPress={handleSubmit}
+      onPress={() => void handleSubmit('live')}
+      split={sideBySide}
+      style={sideBySide ? styles.footerPrimary : undefined}
     />
+  );
+
+  // Editing a draft: secondary keeps it a draft. New post: secondary saves a draft.
+  const draftButton = isDraftEdit ? (
+    <OnboardingButton
+      label="Save changes"
+      variant="secondary"
+      disabled={isSubmitting || pickerOpen}
+      accent={FILL_IN_ACCENT}
+      onPress={() => void handleSubmit('draft')}
+      split={sideBySide}
+    />
+  ) : isEditing ? null : (
+    <OnboardingButton
+      label={sideBySide ? 'Save draft' : 'Save as draft'}
+      variant="secondary"
+      disabled={isSubmitting || pickerOpen}
+      accent={FILL_IN_ACCENT}
+      onPress={() => void handleSubmit('draft')}
+      split={sideBySide}
+    />
+  );
+
+  const footer = (
+    <View style={styles.footer}>
+      {costLine ? <Text style={styles.costLine}>{costLine}</Text> : null}
+      {sideBySide ? (
+        <View style={styles.footerRow}>
+          {draftButton}
+          {submitButton}
+        </View>
+      ) : (
+        <>
+          {submitButton}
+          {draftButton}
+        </>
+      )}
+    </View>
   );
 
   if (isLoading) {
@@ -337,19 +536,18 @@ export default function PostShiftScreen() {
         }
         accent={FILL_IN_ACCENT}
         onBack={handleBack}
-        footer={submitButton}
+        footer={footer}
       >
-        <FormErrorBanner message={formError} />
-
         <View style={styles.form}>
-        {!isEditing ? (
+        <FormErrorBanner message={formError} />
+        {!isEditing || isDraftEdit ? (
           <View style={styles.section}>
             <FormSectionHeader
               icon="chatbubble-ellipses-outline"
               label="What professionals will get"
               accent="secondary"
             />
-            <FillInSmsPreview />
+            <FillInSmsPreview body={smsPreviewBody} />
           </View>
         ) : null}
 
@@ -363,6 +561,7 @@ export default function PostShiftScreen() {
               }))}
               selected={locationId}
               onChange={(value) => {
+                markFormDirty();
                 setLocationId(value as string);
                 setFormError(null);
               }}
@@ -376,7 +575,10 @@ export default function PostShiftScreen() {
           <ChipSelector
             options={ROLE_TYPE_OPTIONS}
             selected={roleType}
-            onChange={(value) => setRoleType(value as RoleType)}
+            onChange={(value) => {
+              markFormDirty();
+              setRoleType(value as RoleType);
+            }}
             accent={FILL_IN_ACCENT}
           />
         </View>
@@ -387,6 +589,7 @@ export default function PostShiftScreen() {
             key={`date-${formKey}`}
             value={shiftDate}
             onChange={(value) => {
+              markFormDirty();
               setShiftDate(value);
               setFormError(null);
             }}
@@ -398,20 +601,35 @@ export default function PostShiftScreen() {
         </View>
 
         <View ref={setSectionRef('hours')} style={styles.section} collapsable={false}>
-          <FormSectionHeader icon="time-outline" label="Shift hours" required accent="secondary" />
-          <TimeRangeInput
-            schedule={{ startTime, endTime }}
-            onChange={({ startTime: nextStart, endTime: nextEnd }) => {
-              setStartTime(nextStart);
-              setEndTime(nextEnd);
+          <FormSectionHeader icon="time-outline" label="Shift hours" required={!hoursTbd} accent="secondary" />
+          <SettingsToggleRow
+            title="Hours to be discussed"
+            hint="Hide start and end times. Candidates see that hours are open for discussion."
+            value={hoursTbd}
+            accentColor={brandColor}
+            onValueChange={(next) => {
+              markFormDirty();
+              setHoursTbd(next);
+              if (next) setPickerOpen(false);
               setFormError(null);
             }}
-            showPreview
-            required
-            accent={FILL_IN_ACCENT}
-            embedded
-            onPickerOpenChange={setPickerOpen}
           />
+          {hoursTbd ? null : (
+            <TimeRangeInput
+              schedule={{ startTime, endTime }}
+              onChange={({ startTime: nextStart, endTime: nextEnd }) => {
+                markFormDirty();
+                setStartTime(nextStart);
+                setEndTime(nextEnd);
+                setFormError(null);
+              }}
+              showPreview
+              required
+              accent={FILL_IN_ACCENT}
+              embedded
+              onPickerOpenChange={setPickerOpen}
+            />
+          )}
         </View>
 
         <View style={styles.section}>
@@ -444,7 +662,10 @@ export default function PostShiftScreen() {
                 label="Description"
                 placeholder="Shift details"
                 value={description}
-                onChangeText={setDescription}
+                onChangeText={(text) => {
+                  markFormDirty();
+                  setDescription(text);
+                }}
                 multiline
                 autoCapitalize="sentences"
                 accent={FILL_IN_ACCENT}
@@ -494,14 +715,6 @@ export default function PostShiftScreen() {
           </View>
         ) : null}
 
-        {fillInLimitReached && billing ? (
-          <PlanUpgradeCallout
-            title={getClinicPostingLimitTitle('fill-in')}
-            message={getClinicPostingLimitReachedMessage(billing, 'fill-in')}
-            accent="secondary"
-            compact
-          />
-        ) : null}
         </View>
       </FormScreen>
     </>

@@ -38,10 +38,10 @@ function AdaptiveTabBar({ role, ...props }: AdaptiveTabBarProps) {
           flexShrink: 0,
           alignSelf: 'stretch',
           backgroundColor: 'transparent',
+          overflow: 'visible',
           ...(Platform.OS === 'web'
             ? ({
                 height: '100%',
-                overflow: 'visible',
                 position: 'relative',
                 zIndex: 10,
                 ...webOnlyStyle({

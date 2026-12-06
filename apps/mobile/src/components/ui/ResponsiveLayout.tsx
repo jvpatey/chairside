@@ -91,39 +91,39 @@ export function ResponsiveGrid({ children, style, maxColumns }: ResponsiveGridPr
   const styles = useThemedStyles(({ spacing }) => ({
     grid: {
       gap: spacing.md,
-      ...(useWebGrid
-        ? webOnlyStyle({
-            display: 'grid',
-            gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-            alignItems: 'stretch',
-          } as ViewStyle)
-        : {
-            flexDirection: columns > 1 ? ('row' as const) : ('column' as const),
-            flexWrap: columns > 1 ? ('wrap' as const) : ('nowrap' as const),
-          }),
-    },
-    item: {
-      ...(useWebGrid
-        ? webOnlyStyle({
-            minWidth: 0,
-            height: '100%',
-            display: 'flex',
-            flexDirection: 'column',
-          } as ViewStyle)
-        : {
-            width: itemWidth,
-            // Keep cards from stretching oddly when the last row is short
-            maxWidth: columns > 1 ? itemWidth : undefined,
-          }),
     },
   }));
+
+  const gridLayoutStyle: ViewStyle = useWebGrid
+    ? webOnlyStyle({
+        display: 'grid',
+        gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+        alignItems: 'stretch',
+      } as ViewStyle)
+    : {
+        flexDirection: columns > 1 ? ('row' as const) : ('column' as const),
+        flexWrap: columns > 1 ? ('wrap' as const) : ('nowrap' as const),
+      };
+
+  const itemLayoutStyle: ViewStyle = useWebGrid
+    ? webOnlyStyle({
+        minWidth: 0,
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+      } as ViewStyle)
+    : {
+        width: itemWidth,
+        // Keep cards from stretching oddly when the last row is short
+        maxWidth: columns > 1 ? itemWidth : undefined,
+      };
 
   const items = Children.toArray(children);
 
   return (
-    <View style={[styles.grid, style]}>
+    <View style={[styles.grid, gridLayoutStyle, style]}>
       {items.map((child, index) => (
-        <View key={index} style={styles.item}>
+        <View key={index} style={itemLayoutStyle}>
           {child}
         </View>
       ))}

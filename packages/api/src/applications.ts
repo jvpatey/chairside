@@ -388,6 +388,8 @@ export type ConfirmedFillInSummary = {
   shiftDate: string;
   startTime: string | null;
   endTime: string | null;
+  roleType: string | null;
+  hoursTbd: boolean;
 };
 
 function isFillInPendingStatus(status: ApplicationStatus): boolean {
@@ -940,10 +942,15 @@ function todayISO(): string {
 
 /** Past or decided fill-in applications should not contribute to Fill-ins tab badges. */
 export function isPastWorkerFillInApplication(
-  application: Pick<WorkerApplication, 'post_type' | 'status' | 'shift_date'>,
+  application: Pick<
+    WorkerApplication,
+    'post_type' | 'status' | 'shift_date' | 'post_status' | 'shift_post_id'
+  >,
 ): boolean {
   if (application.post_type !== 'shift') return false;
   if (application.status === 'rejected' || application.status === 'selected') return true;
+  if (!application.shift_post_id) return true;
+  if (application.post_status === 'filled' || application.post_status === 'closed') return true;
   return (application.shift_date ?? '') < todayISO();
 }
 
@@ -958,6 +965,8 @@ export function isWorkerFillInApplicationUpdateCountable(
     | 'worker_attention_at'
     | 'worker_last_seen_at'
     | 'shift_date'
+    | 'post_status'
+    | 'shift_post_id'
   >,
 ): boolean {
   if (application.post_type !== 'shift') return false;
@@ -1206,6 +1215,30 @@ export async function createApplication(
     }
     if (!input.screening || input.screening.status !== 'completed') {
       throw new Error('Screening answers are required');
+    }
+  }
+
+  // Sourced listings are contact-only (phone / email / URL) — never in-app apply.
+  if (input.jobPostId) {
+    const { data: job } = await supabase
+      .from('job_posts')
+      .select('is_sourced')
+      .eq('id', input.jobPostId)
+      .maybeSingle();
+    if (job?.is_sourced === true) {
+      throw new Error('This listing is contact-only. Call or email the clinic from the role details.');
+    }
+  }
+  if (input.shiftPostId) {
+    const { data: shift } = await supabase
+      .from('shift_posts')
+      .select('is_sourced')
+      .eq('id', input.shiftPostId)
+      .maybeSingle();
+    if (shift?.is_sourced === true) {
+      throw new Error(
+        'This fill-in is contact-only. Call or email the clinic from the listing details.',
+      );
     }
   }
 
@@ -1651,6 +1684,7 @@ export type FillInDecisionPreview = {
   shift_date: string | null;
   start_time: string | null;
   end_time: string | null;
+  hours_tbd: boolean;
   compensation: string | null;
   clinic_name: string;
   shift_status: string;
@@ -1692,6 +1726,7 @@ function mapFillInDecisionPreview(raw: Record<string, unknown>): FillInDecisionP
     shift_date: asNullableString(raw.shift_date),
     start_time: asNullableString(raw.start_time),
     end_time: asNullableString(raw.end_time),
+    hours_tbd: raw.hours_tbd === true,
     compensation: asNullableString(raw.compensation),
     clinic_name: asNullableString(raw.clinic_name) || 'Clinic',
     shift_status: asNullableString(raw.shift_status) || 'live',
@@ -1893,6 +1928,53 @@ export async function getShiftPostPendingApplicationCountsMap(
   return counts;
 }
 
+export type ConfirmedFillInClinicContact = {
+  clinicName: string | null;
+  contactName: string | null;
+  phone: string | null;
+  email: string | null;
+};
+
+/** Clinic phone + email for the worker on a confirmed fill-in (null otherwise). */
+export async function getConfirmedFillInClinicContact(
+  applicationId: string,
+): Promise<ConfirmedFillInClinicContact | null> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.rpc('get_confirmed_fill_in_clinic_contact', {
+    p_application_id: applicationId,
+  });
+  if (error) throw error;
+  const row = (Array.isArray(data) ? data[0] : data) as
+    | { clinic_name: string | null; contact_name: string | null; phone: string | null; email: string | null }
+    | undefined;
+  if (!row) return null;
+  return {
+    clinicName: row.clinic_name ?? null,
+    contactName: row.contact_name ?? null,
+    phone: row.phone ?? null,
+    email: row.email ?? null,
+  };
+}
+
+export type ConfirmedFillInWorkerContact = {
+  phone: string | null;
+  email: string | null;
+};
+
+/** Candidate phone + email for the clinic on a confirmed fill-in (null otherwise). */
+export async function getConfirmedFillInWorkerContact(
+  applicationId: string,
+): Promise<ConfirmedFillInWorkerContact | null> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.rpc('get_confirmed_fill_in_worker_contact', {
+    p_application_id: applicationId,
+  });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) return null;
+  return { phone: row.phone ?? null, email: row.email ?? null };
+}
+
 export async function listUpcomingConfirmedFillIns(
   clinicId: string,
   options?: ClinicLocationScopeOptions,
@@ -1902,7 +1984,7 @@ export async function listUpcomingConfirmedFillIns(
 
   let shiftsQuery = supabase
     .from('shift_posts')
-    .select('id, shift_date, start_time, end_time')
+    .select('id, shift_date, start_time, end_time, role_type, hours_tbd')
     .eq('clinic_id', clinicId);
   if (isActiveLocationScope(options?.locationIds)) {
     shiftsQuery = shiftsQuery.in('location_id', options.locationIds);
@@ -1933,6 +2015,7 @@ export async function listUpcomingConfirmedFillIns(
     )
     .in('shift_post_id', shiftIds)
     .eq('status', 'hired')
+    .is('clinic_hidden_at', null)
     .order('created_at', { ascending: false });
 
   if (error) throw error;
@@ -1955,6 +2038,8 @@ export async function listUpcomingConfirmedFillIns(
       shiftDate: shift.shift_date,
       startTime: shift.start_time,
       endTime: shift.end_time,
+      roleType: shift.role_type ?? null,
+      hoursTbd: Boolean(shift.hours_tbd),
     });
   }
 

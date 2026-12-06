@@ -2,18 +2,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { Modal, Pressable, Text, View } from 'react-native';
 
 import { OnboardingButton } from '@/components/onboarding/OnboardingButton';
-import {
-  openClinicBillingModal,
-  type ClinicBillingScrollFocus,
-} from '@/components/billing/ClinicBillingModal';
 import { useThemedStyles } from '@/theme';
 
 export type { ClinicUpgradeReason } from '@/components/billing/clinicUpgradePromptCopy';
 export {
   getClinicAddLocationUpgradeMessage,
-  getClinicAddManagerUpgradeMessage,
   getClinicCrmUpgradeMessage,
-  getClinicDiscoverUpgradeMessage,
   getClinicGeneralMessagingUpgradeMessage,
   getClinicBulkOutreachUpgradeMessage,
   getClinicHiringInsightsUpgradeMessage,
@@ -32,8 +26,8 @@ type ClinicUpgradePromptProps = {
   title: string;
   message: string;
   onClose: () => void;
-  /** Scroll billing page to Group vs Clinic sections when opened. */
-  billingFocus?: ClinicBillingScrollFocus;
+  /** Replaces the default "View pricing" action (e.g. buy a per-post fill-in credit). */
+  primaryAction?: { label: string; onPress: () => void };
 };
 
 export function ClinicUpgradePrompt({
@@ -41,7 +35,7 @@ export function ClinicUpgradePrompt({
   title,
   message,
   onClose,
-  billingFocus = 'default',
+  primaryAction,
 }: ClinicUpgradePromptProps) {
   const styles = useThemedStyles(({ colors, spacing, typography }) => ({
     overlay: {
@@ -81,13 +75,14 @@ export function ClinicUpgradePrompt({
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.message}>{message}</Text>
           <View style={styles.actions}>
-            <OnboardingButton
-              label="View plans"
-              onPress={() => {
-                onClose();
-                openClinicBillingModal({ focus: billingFocus });
-              }}
-            />
+            {primaryAction ? (
+              <OnboardingButton
+                label={primaryAction.label}
+                onPress={primaryAction.onPress}
+              />
+            ) : (
+              <OnboardingButton label="Got it" onPress={onClose} />
+            )}
             <Pressable style={styles.close} onPress={onClose}>
               <Text style={styles.closeText}>Not now</Text>
             </Pressable>

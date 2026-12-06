@@ -9,21 +9,23 @@ type FormErrorBannerProps = {
 export function FormErrorBanner({ message }: FormErrorBannerProps) {
   const styles = useThemedStyles(({ colors, spacing }) => ({
     banner: {
-      fontSize: 14,
-      lineHeight: 20,
-      color: colors.destructive,
       backgroundColor: `${colors.destructive}14`,
       borderRadius: 12,
       paddingHorizontal: spacing.md,
       paddingVertical: spacing.sm,
+    },
+    text: {
+      fontSize: 14,
+      lineHeight: 20,
+      color: colors.destructive,
     },
   }));
 
   if (!message) return null;
 
   return (
-    <View accessibilityRole="alert">
-      <Text style={styles.banner}>{message}</Text>
+    <View accessibilityRole="alert" style={styles.banner}>
+      <Text style={styles.text}>{message}</Text>
     </View>
   );
 }

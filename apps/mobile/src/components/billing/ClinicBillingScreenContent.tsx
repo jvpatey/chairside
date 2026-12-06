@@ -1,730 +1,674 @@
-import {
-  CLINIC_PLAN_MARKETING,
-  type ClinicPlan,
-} from '@chairside/config';
-import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import {
-  ActivityIndicator,
-  Platform,
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-} from 'react-native';
+import { FILL_IN_FREE_POSTS_PER_CLINIC, FILL_IN_PRICE_CAD } from '@chairside/config';
+import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { BillingCycleToggle } from '@/components/billing/BillingCycleToggle';
-import { BillingHero } from '@/components/billing/BillingHero';
-import { PlanComparisonCard } from '@/components/billing/PlanComparisonCard';
+import { OnboardingButton } from '@/components/onboarding/OnboardingButton';
+import { ProfileSettingsCard } from '@/components/profile/ProfileSettingsCard';
 import { FormErrorBanner } from '@/components/ui/FormErrorBanner';
-import { useProfileDetailScroll } from '@/components/profile/ProfileDetailScreen';
 import {
   getClinicPlanLabel,
   useClinicBilling,
 } from '@/contexts/ClinicBillingContext';
+import { useClinicProfile } from '@/contexts/ClinicProfileContext';
 import {
-  computeYearlySavings,
-  findBillingPackage,
-  formatBillingPackagePrice,
-  type BillingCycle,
-  type BillingPackage,
-  type BillingPlan,
-} from '@/lib/billingOfferings';
-import { getRecommendedUpgradePlan } from '@/lib/clinicPlanPresentation';
-import { CLINIC_PROFILE_BILLING } from '@/lib/routing';
-import { useThemedStyles } from '@/theme';
+  colorWithAlpha,
+  fontBold,
+  fontSemibold,
+  getElevationStyle,
+  getSpotlightGradient,
+  useTheme,
+  useThemedStyles,
+} from '@/theme';
 
-function getBillingCycleLabel(
-  billingCycle: BillingCycle,
-  monthlyPackage: BillingPackage | undefined,
-  yearlyPackage: BillingPackage | undefined,
-): string | null {
-  if (billingCycle === 'monthly' && monthlyPackage) {
-    return 'Billed monthly';
-  }
+type PricingRuleItem = {
+  icon: keyof typeof Ionicons.glyphMap;
+  accent: 'tertiary' | 'primary' | 'warning';
+  title: string;
+  description: string;
+};
 
-  if (billingCycle === 'yearly' && yearlyPackage) {
-    return 'Billed annually';
-  }
+/**
+ * Fill-in pricing: a free allowance of fill-in posts (per location for groups), then one
+ * credit per fill-in once it goes live. Credits are consumables bought through RevenueCat.
+ * See supabase/migrations/144_fill_in_per_post_pricing.sql.
+ */
+export function ClinicBillingScreenContent() {
+  const { colors, isDark } = useTheme();
+  const {
+    billing,
+    fillInPricing,
+    fillInCreditPackage,
+    refreshFillInPricing,
+    purchaseFillInCredit,
+    restorePurchases,
+    manageSubscription,
+    refreshBilling,
+    isBillingReady,
+    isPurchasing,
+    isRestoring,
+    isManagingSubscription,
+    billingError,
+    isPurchaseBillingAvailable,
+    canManageSubscription,
+  } = useClinicBilling();
+  const { isOwner } = useClinicProfile();
+  const [localError, setLocalError] = useState<string | null>(null);
 
-  return null;
-}
+  // Heal any RevenueCat / database desync for legacy subscriptions, and load credit state.
+  useEffect(() => {
+    void refreshBilling({ forceSubscriptionSync: true });
+    void refreshFillInPricing();
+  }, [refreshBilling, refreshFillInPricing]);
 
-function PlanComparisonIntro({
-  isGroupFamily,
-  plain,
-}: {
-  isGroupFamily: boolean;
-  plain?: boolean;
-}) {
   const styles = useThemedStyles(({ colors, spacing, typography, radii, isDark }) => ({
-    card: {
-      backgroundColor: isDark ? colors.surfaceElevated : colors.fillSubtle,
-      borderRadius: radii.md,
-      borderWidth: 1,
-      borderColor: colors.separator,
-      padding: spacing.md,
-      gap: spacing.xs,
-    },
-    plain: {
-      alignItems: 'center' as const,
-    },
-    title: {
-      ...typography.body,
-      fontWeight: '700',
-      fontSize: 16,
-      color: colors.labelPrimary,
-    },
-    plainTitle: {
-      ...typography.label,
-      fontSize: 12,
-      letterSpacing: 0.5,
-      textTransform: 'uppercase' as const,
-      color: colors.labelTertiary,
-      textAlign: 'center' as const,
-    },
+    content: { gap: spacing.lg },
     body: {
       ...typography.subtitle,
       fontSize: 14,
       lineHeight: 20,
       color: colors.labelSecondary,
     },
-  }));
-
-  if (plain) {
-    return (
-      <View style={styles.plain}>
-        <Text style={styles.plainTitle}>All plans</Text>
-      </View>
-    );
-  }
-
-  return (
-    <View style={styles.card}>
-      <Text style={styles.title}>
-        {isGroupFamily ? 'Choose a group plan' : 'Choose a plan'}
-      </Text>
-      <Text style={styles.body}>
-        {isGroupFamily
-          ? 'Workers stay free. Upgrade for more locations and managers, hiring tools, open inquiries, and posting limits across your group.'
-          : 'Workers stay free. Upgrade for more postings, open inquiries, outreach, SMS alerts, or priority placement.'}
-      </Text>
-    </View>
-  );
-}
-
-export type ClinicBillingScrollFocus = 'default' | 'group' | 'clinic';
-
-type ClinicBillingScreenContentProps = {
-  /** When rendered inside the billing modal, used to scroll to plan sections. */
-  parentScrollRef?: RefObject<ScrollView | null>;
-  scrollContentRef?: RefObject<View | null>;
-  scrollFocus?: ClinicBillingScrollFocus;
-  onPurchaseSuccess?: (plan: ClinicPlan) => void;
-  /** Web dialog layout — quieter chrome and side-by-side plan cards. */
-  layout?: 'default' | 'webSheet';
-};
-
-function scrollChildIntoScrollContent(
-  scrollRef: RefObject<ScrollView | null>,
-  scrollContentRef: RefObject<View | null>,
-  childRef: RefObject<View | null>,
-  offset = 24,
-) {
-  const scrollContent = scrollContentRef.current;
-  const child = childRef.current;
-  if (!scrollContent || !child || !scrollRef.current) return;
-
-  child.measureLayout(
-    scrollContent,
-    (_x, y) => {
-      scrollRef.current?.scrollTo({ y: Math.max(0, y - offset), animated: true });
+    heroCard: {
+      borderRadius: radii.lg,
+      overflow: 'hidden' as const,
+      borderWidth: 1,
+      borderColor: colorWithAlpha(colors.primary, isDark ? 0.3 : 0.2),
+      backgroundColor: colors.surface,
+      ...getElevationStyle({ isDark, level: 'raised' }),
     },
-    () => {},
-  );
-}
-
-export function ClinicBillingScreenContent({
-  parentScrollRef,
-  scrollContentRef,
-  scrollFocus = 'default',
-  onPurchaseSuccess,
-  layout = 'default',
-}: ClinicBillingScreenContentProps = {}) {
-  // Prefer explicit sheet layout; also treat any web billing surface as the quiet layout.
-  const isWebSheet = layout === 'webSheet' || Platform.OS === 'web';
-  const {
-    billing,
-    offerings,
-    purchasePackage,
-    restorePurchases,
-    manageSubscription,
-    refreshBilling,
-    isPurchasing,
-    isRestoring,
-    isManagingSubscription,
-    billingError,
-    isHealingSubscription,
-    revenueCatPlan,
-    isWebBillingAvailable,
-    isPurchaseBillingAvailable,
-    canManageSubscription,
-    isBillingReady,
-    isRefreshing,
-    activeBillingCycle,
-    activePriceLabel,
-  } = useClinicBilling();
-  const [localError, setLocalError] = useState<string | null>(null);
-  const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly');
-  const plansSectionRef = useRef<View>(null);
-  const groupPlansSectionRef = useRef<View>(null);
-  const profileScroll = useProfileDetailScroll();
-  const emphasizeGroupCaps = scrollFocus === 'group';
-
-  // Re-check RC vs DB whenever the billing screen opens (heals already-subscribed desync).
-  useEffect(() => {
-    void refreshBilling({ forceSubscriptionSync: true });
-  }, [refreshBilling]);
-
-  const showSubscriptionHealNotice =
-    isHealingSubscription ||
-    (revenueCatPlan != null &&
-      revenueCatPlan !== 'free' &&
-      billing?.plan === 'free');
-
-  const styles = useThemedStyles(({ colors, spacing, typography }) => ({
-    content: { gap: isWebSheet ? spacing.md : spacing.lg },
-    helper: {
-      ...typography.subtitle,
+    heroGradient: {
+      padding: spacing.lg,
+      gap: spacing.lg,
+    },
+    heroHeader: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      justifyContent: 'space-between' as const,
+      gap: spacing.sm,
+      flexWrap: 'wrap' as const,
+    },
+    heroTitleGroup: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: spacing.sm,
+      flexShrink: 1,
+    },
+    heroIconBadge: {
+      width: 34,
+      height: 34,
+      borderRadius: 10,
+      alignItems: 'center' as const,
+      justifyContent: 'center' as const,
+      backgroundColor: colorWithAlpha(colors.primary, isDark ? 0.22 : 0.14),
+    },
+    heroTitle: {
+      ...typography.body,
+      fontSize: 16,
+      fontWeight: '700' as const,
+      fontFamily: fontBold,
+      color: colors.labelPrimary,
+    },
+    statusPill: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: 6,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: radii.pill,
+      borderWidth: StyleSheet.hairlineWidth,
+    },
+    statusPillReady: {
+      backgroundColor: colorWithAlpha(colors.tertiary, isDark ? 0.18 : 0.12),
+      borderColor: colorWithAlpha(colors.tertiary, isDark ? 0.4 : 0.28),
+    },
+    statusPillEmpty: {
+      backgroundColor: colorWithAlpha(colors.warning, isDark ? 0.18 : 0.12),
+      borderColor: colorWithAlpha(colors.warning, isDark ? 0.4 : 0.28),
+    },
+    statusDot: {
+      width: 7,
+      height: 7,
+      borderRadius: 4,
+    },
+    statusPillText: {
+      fontSize: 12,
+      lineHeight: 15,
+      fontWeight: '600' as const,
+      fontFamily: fontSemibold,
+    },
+    statRow: {
+      flexDirection: 'row' as const,
+      gap: spacing.md,
+    },
+    statTile: {
+      flex: 1,
+      minWidth: 0,
+      padding: spacing.md,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      gap: spacing.sm,
+    },
+    statTileFree: {
+      backgroundColor: colorWithAlpha(colors.tertiary, isDark ? 0.11 : 0.07),
+      borderColor: colorWithAlpha(colors.tertiary, isDark ? 0.28 : 0.22),
+    },
+    statTileCredits: {
+      backgroundColor: colorWithAlpha(colors.primary, isDark ? 0.12 : 0.07),
+      borderColor: colorWithAlpha(colors.primary, isDark ? 0.28 : 0.22),
+    },
+    statTopRow: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: 6,
+    },
+    statMiniIcon: {
+      width: 22,
+      height: 22,
+      borderRadius: 7,
+      alignItems: 'center' as const,
+      justifyContent: 'center' as const,
+    },
+    statLabel: {
+      fontSize: 11,
+      lineHeight: 14,
+      fontWeight: '700' as const,
+      fontFamily: fontBold,
+      letterSpacing: 0.6,
+      textTransform: 'uppercase' as const,
+    },
+    statValueRow: {
+      flexDirection: 'row' as const,
+      alignItems: 'baseline' as const,
+      gap: 4,
+    },
+    statValue: {
+      fontSize: 30,
+      lineHeight: 34,
+      fontWeight: '700' as const,
+      fontFamily: fontBold,
+      fontVariant: ['tabular-nums'] as ('tabular-nums')[],
+      color: colors.labelPrimary,
+    },
+    statValueSuffix: {
+      fontSize: 14,
+      lineHeight: 18,
+      fontWeight: '600' as const,
+      fontFamily: fontSemibold,
+      color: colors.labelSecondary,
+    },
+    statMeta: {
+      fontSize: 12,
+      lineHeight: 16,
+      color: colors.labelSecondary,
+    },
+    progressTrack: {
+      height: 5,
+      borderRadius: radii.pill,
+      backgroundColor: colorWithAlpha(colors.tertiary, isDark ? 0.2 : 0.16),
+      overflow: 'hidden' as const,
+    },
+    progressFill: {
+      height: '100%' as const,
+      borderRadius: radii.pill,
+      backgroundColor: colors.tertiary,
+    },
+    purchaseSection: {
+      gap: spacing.sm,
+      paddingTop: spacing.xs,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colorWithAlpha(colors.primary, isDark ? 0.2 : 0.14),
+    },
+    priceCaptionRow: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      justifyContent: 'space-between' as const,
+      paddingTop: spacing.xs,
+    },
+    priceCaptionLabel: {
       fontSize: 13,
       lineHeight: 18,
-      color: colors.labelTertiary,
-      ...(isWebSheet ? { textAlign: 'center' as const } : null),
+      color: colors.labelSecondary,
     },
-    notice: {
+    pricePill: {
+      paddingHorizontal: 9,
+      paddingVertical: 3,
+      borderRadius: radii.pill,
+      backgroundColor: colorWithAlpha(colors.primary, isDark ? 0.2 : 0.12),
+    },
+    pricePillText: {
+      fontSize: 12,
+      lineHeight: 16,
+      fontWeight: '700' as const,
+      fontFamily: fontBold,
+      color: colors.primary,
+    },
+    infoBanner: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: spacing.sm,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderRadius: radii.sm,
+      backgroundColor: colors.fillSubtle,
+    },
+    infoBannerText: {
+      flex: 1,
+      fontSize: 13,
+      lineHeight: 18,
+      color: colors.labelSecondary,
+    },
+    ruleList: {
+      gap: spacing.md,
+    },
+    ruleRow: {
+      flexDirection: 'row' as const,
+      alignItems: 'flex-start' as const,
+      gap: spacing.md,
+    },
+    ruleIconWrap: {
+      width: 34,
+      height: 34,
+      borderRadius: 10,
+      alignItems: 'center' as const,
+      justifyContent: 'center' as const,
+      flexShrink: 0,
+      marginTop: 1,
+    },
+    ruleTextWrap: {
+      flex: 1,
+      gap: 2,
+    },
+    ruleTitle: {
+      fontSize: 14,
+      lineHeight: 19,
+      fontWeight: '600' as const,
+      fontFamily: fontSemibold,
+      color: colors.labelPrimary,
+    },
+    ruleDescription: {
+      fontSize: 13,
+      lineHeight: 19,
+      color: colors.labelSecondary,
+    },
+    legacyBadge: {
+      alignSelf: 'flex-start' as const,
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: 6,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: radii.pill,
+      backgroundColor: colorWithAlpha(colors.primary, isDark ? 0.2 : 0.12),
+    },
+    legacyBadgeText: {
+      fontSize: 12,
+      lineHeight: 16,
+      fontWeight: '600' as const,
+      fontFamily: fontSemibold,
+      color: colors.primary,
+    },
+    emptyState: {
+      alignItems: 'center' as const,
+      gap: spacing.md,
+      paddingVertical: spacing.sm,
+    },
+    emptyIconWrap: {
+      width: 44,
+      height: 44,
+      borderRadius: 14,
+      alignItems: 'center' as const,
+      justifyContent: 'center' as const,
+      backgroundColor: colorWithAlpha(colors.warning, isDark ? 0.18 : 0.12),
+    },
+    emptyTitle: {
+      fontSize: 15,
+      lineHeight: 20,
+      fontWeight: '600' as const,
+      fontFamily: fontSemibold,
+      color: colors.labelPrimary,
+      textAlign: 'center' as const,
+    },
+    emptySubtitle: {
+      fontSize: 13,
+      lineHeight: 18,
+      color: colors.labelSecondary,
+      textAlign: 'center' as const,
+    },
+    ownerNoticeRow: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: spacing.md,
+    },
+    ownerNoticeIcon: {
+      width: 38,
+      height: 38,
+      borderRadius: 12,
+      alignItems: 'center' as const,
+      justifyContent: 'center' as const,
+      backgroundColor: colorWithAlpha(colors.primary, isDark ? 0.18 : 0.12),
+    },
+    ownerNoticeText: {
+      flex: 1,
       ...typography.subtitle,
       fontSize: 14,
       lineHeight: 20,
       color: colors.labelSecondary,
-      backgroundColor: colors.fillSubtle,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: colors.separator,
-      padding: spacing.md,
     },
-    noticeEmphasis: {
-      borderColor: colors.primary,
-      backgroundColor: colors.primarySubtle,
-      color: colors.labelPrimary,
+    actions: { gap: spacing.sm },
+    loadingWrap: { alignItems: 'center' as const, paddingVertical: spacing.xl },
+    actionLink: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      justifyContent: 'center' as const,
+      gap: 6,
+      alignSelf: 'center' as const,
+      paddingVertical: spacing.sm,
+      paddingHorizontal: spacing.md,
     },
-    actionLink: { alignSelf: 'center', paddingVertical: spacing.sm },
-    actionLinkText: { ...typography.body, fontWeight: '600', color: colors.primary },
-    loadingWrap: { alignItems: 'center', paddingVertical: spacing.xl },
-    planList: {
-      gap: spacing.md,
-      ...(isWebSheet
-        ? ({
-            display: 'grid',
-            gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-            alignItems: 'stretch',
-          } as object)
-        : null),
-    },
-    compareSection: { gap: isWebSheet ? spacing.md : spacing.md },
-    cycleWrap: {
-      ...(isWebSheet
-        ? ({
-            width: '100%',
-            alignItems: 'center',
-            marginTop: spacing.xs,
-            marginBottom: spacing.xs,
-          } as object)
-        : null),
+    actionLinkText: {
+      ...typography.body,
+      fontSize: 14,
+      fontWeight: '600' as const,
+      fontFamily: fontSemibold,
+      color: colors.primary,
     },
   }));
 
-  const isGroupFamily =
-    billing?.planFamily === 'group' || billing?.accountType === 'group';
-
-  const starterMonthly = useMemo(
-    () => findBillingPackage(offerings, 'starter', 'monthly'),
-    [offerings],
-  );
-  const starterYearly = useMemo(
-    () => findBillingPackage(offerings, 'starter', 'yearly'),
-    [offerings],
-  );
-  const proMonthly = useMemo(() => findBillingPackage(offerings, 'pro', 'monthly'), [offerings]);
-  const proYearly = useMemo(() => findBillingPackage(offerings, 'pro', 'yearly'), [offerings]);
-  const groupStarterMonthly = useMemo(
-    () => findBillingPackage(offerings, 'group_starter', 'monthly'),
-    [offerings],
-  );
-  const groupStarterYearly = useMemo(
-    () => findBillingPackage(offerings, 'group_starter', 'yearly'),
-    [offerings],
-  );
-  const groupProMonthly = useMemo(
-    () => findBillingPackage(offerings, 'group_pro', 'monthly'),
-    [offerings],
-  );
-  const groupProYearly = useMemo(
-    () => findBillingPackage(offerings, 'group_pro', 'yearly'),
-    [offerings],
-  );
-
-  const hasGroupPackages = Boolean(
-    groupStarterMonthly || groupStarterYearly || groupProMonthly || groupProYearly,
-  );
-  const hasClinicPackages = Boolean(starterMonthly || starterYearly || proMonthly || proYearly);
-
-  const hasMonthly = isGroupFamily
-    ? Boolean(groupStarterMonthly || groupProMonthly || starterMonthly || proMonthly)
-    : Boolean(starterMonthly || proMonthly);
-  const hasYearly = isGroupFamily
-    ? Boolean(groupStarterYearly || groupProYearly || starterYearly || proYearly)
-    : Boolean(starterYearly || proYearly);
-
-  const starterYearlySavings = useMemo(
-    () => computeYearlySavings(starterMonthly, starterYearly),
-    [starterMonthly, starterYearly],
-  );
-  const proYearlySavings = useMemo(
-    () => computeYearlySavings(proMonthly, proYearly),
-    [proMonthly, proYearly],
-  );
-  const groupStarterYearlySavings = useMemo(
-    () => computeYearlySavings(groupStarterMonthly, groupStarterYearly),
-    [groupStarterMonthly, groupStarterYearly],
-  );
-  const groupProYearlySavings = useMemo(
-    () => computeYearlySavings(groupProMonthly, groupProYearly),
-    [groupProMonthly, groupProYearly],
-  );
-  const maxYearlySavingsPercent = useMemo(() => {
-    const percents = [
-      starterYearlySavings?.percent,
-      proYearlySavings?.percent,
-      groupStarterYearlySavings?.percent,
-      groupProYearlySavings?.percent,
-    ].filter((value): value is number => value != null && value > 0);
-    return percents.length > 0 ? Math.max(...percents) : null;
-  }, [
-    groupProYearlySavings?.percent,
-    groupStarterYearlySavings?.percent,
-    proYearlySavings?.percent,
-    starterYearlySavings?.percent,
-  ]);
-
-  const handlePurchase = async (purchasePackageArg: BillingPackage | undefined) => {
-    if (!purchasePackageArg) {
-      setLocalError(
-        isWebBillingAvailable
-          ? 'This plan is not available yet in RevenueCat Web Billing.'
-          : 'This plan is not available yet in App Store Connect.',
-      );
-      return;
-    }
-
-    setLocalError(null);
-    try {
-      const nextPlan = await purchasePackage(purchasePackageArg);
-      if (nextPlan) {
-        onPurchaseSuccess?.(nextPlan);
-      }
-    } catch {
-      // Error state handled in context.
-    }
-  };
-
-  useEffect(() => {
-    if (scrollFocus === 'default' || !isBillingReady || isRefreshing) {
-      return;
-    }
-
-    const targetRef =
-      scrollFocus === 'group'
-        ? groupPlansSectionRef
-        : scrollFocus === 'clinic'
-          ? plansSectionRef
-          : null;
-    if (!targetRef) return;
-
-    const timer = setTimeout(() => {
-      if (parentScrollRef && scrollContentRef) {
-        scrollChildIntoScrollContent(parentScrollRef, scrollContentRef, targetRef);
-        return;
-      }
-      const pageScrollRef = profileScroll?.scrollRef;
-      const pageContentRef = profileScroll?.scrollContentRef;
-      if (pageScrollRef && pageContentRef) {
-        scrollChildIntoScrollContent(pageScrollRef, pageContentRef, targetRef);
-      }
-    }, 350);
-
-    return () => clearTimeout(timer);
-  }, [
-    isBillingReady,
-    isRefreshing,
-    parentScrollRef,
-    profileScroll?.scrollContentRef,
-    profileScroll?.scrollRef,
-    scrollContentRef,
-    scrollFocus,
-  ]);
-
-  if (!isBillingReady || isRefreshing) {
+  if (!isBillingReady) {
     return (
       <View style={styles.loadingWrap}>
-        <ActivityIndicator />
+        <ActivityIndicator color={colors.primary} />
       </View>
     );
   }
 
-  const currentPlan = billing?.plan ?? 'free';
-  const recommendedUpgrade = getRecommendedUpgradePlan(
-    currentPlan,
-    isGroupFamily ? 'group' : 'clinic',
-  );
-
-  const starterPackage = billingCycle === 'monthly' ? starterMonthly : starterYearly;
-  const proPackage = billingCycle === 'monthly' ? proMonthly : proYearly;
-  const groupStarterPackage =
-    billingCycle === 'monthly' ? groupStarterMonthly : groupStarterYearly;
-  const groupProPackage = billingCycle === 'monthly' ? groupProMonthly : groupProYearly;
-
-  const starterPrice =
-    formatBillingPackagePrice(starterPackage, billingCycle) ??
-    CLINIC_PLAN_MARKETING.starter.fallbackPriceLabel;
-  const proPrice =
-    formatBillingPackagePrice(proPackage, billingCycle) ??
-    CLINIC_PLAN_MARKETING.pro.fallbackPriceLabel;
-  const groupStarterPrice =
-    formatBillingPackagePrice(groupStarterPackage, billingCycle) ??
-    CLINIC_PLAN_MARKETING.group_starter.fallbackPriceLabel;
-  const groupProPrice =
-    formatBillingPackagePrice(groupProPackage, billingCycle) ??
-    CLINIC_PLAN_MARKETING.group_pro.fallbackPriceLabel;
-
-  const packageForPlan = (plan: BillingPlan): BillingPackage | undefined => {
-    if (plan === 'starter') return starterPackage ?? starterMonthly ?? starterYearly;
-    if (plan === 'pro') return proPackage ?? proMonthly ?? proYearly;
-    if (plan === 'group_starter') {
-      return groupStarterPackage ?? groupStarterMonthly ?? groupStarterYearly;
-    }
-    if (plan === 'group_pro') return groupProPackage ?? groupProMonthly ?? groupProYearly;
-    return undefined;
-  };
-
-  const getRecommendedPackage = (plan: ClinicPlan): BillingPackage | undefined => {
-    if (plan === 'starter' || plan === 'pro' || plan === 'group_starter' || plan === 'group_pro') {
-      return packageForPlan(plan);
-    }
-    return undefined;
-  };
-
-  const scrollToComparePlans = () => {
-    if (parentScrollRef && scrollContentRef) {
-      scrollChildIntoScrollContent(parentScrollRef, scrollContentRef, plansSectionRef);
-      return;
-    }
-
-    const scrollRef = profileScroll?.scrollRef.current;
-    const profileContentRef = profileScroll?.scrollContentRef.current;
-    const plansSection = plansSectionRef.current;
-    if (!scrollRef || !profileContentRef || !plansSection) return;
-
-    plansSection.measureLayout(
-      profileContentRef,
-      (_x, y) => {
-        profileScroll?.scrollRef.current?.scrollTo({
-          y: Math.max(0, y - 24),
-          animated: true,
-        });
-      },
-      () => {},
+  if (!isOwner) {
+    return (
+      <View style={styles.content}>
+        <ProfileSettingsCard title="Fill-in posts">
+          <View style={styles.ownerNoticeRow}>
+            <View style={styles.ownerNoticeIcon}>
+              <Ionicons name="lock-closed-outline" size={18} color={colors.primary} />
+            </View>
+            <Text style={styles.ownerNoticeText}>
+              Only the account owner can view fill-in credits and buy more.
+            </Text>
+          </View>
+        </ProfileSettingsCard>
+      </View>
     );
-  };
+  }
 
-  const scrollToGroupPlans = () => {
-    if (parentScrollRef && scrollContentRef) {
-      scrollChildIntoScrollContent(
-        parentScrollRef,
-        scrollContentRef,
-        groupPlansSectionRef,
-      );
-      return;
+  const isGroupAccount = billing?.planFamily === 'group' || billing?.accountType === 'group';
+  const perLocation = isGroupAccount ? ' per location' : '';
+  const priceLabel = fillInCreditPackage?.priceLabel ?? `CA$${FILL_IN_PRICE_CAD}`;
+  const legacyPlan =
+    billing && billing.plan !== 'free' && billing.status !== 'expired' ? billing.plan : null;
+
+  const handleBuyCredit = async () => {
+    setLocalError(null);
+    try {
+      await purchaseFillInCredit();
+    } catch {
+      // Error state (other than cancel) is handled in the context.
     }
-    scrollToComparePlans();
   };
 
-  const isGroupUpgradePlan = (plan: ClinicPlan) =>
-    plan === 'group_starter' || plan === 'group_pro';
+  const handleRestore = () => {
+    setLocalError(null);
+    void restorePurchases().catch(() => {});
+  };
 
-  const isOnGroupPaidPlan = currentPlan === 'group_starter' || currentPlan === 'group_pro';
-  const isOnClinicPaidPlan = currentPlan === 'starter' || currentPlan === 'pro';
+  const handleManageSubscription = () => {
+    setLocalError(null);
+    void manageSubscription().catch(() => {});
+  };
+
+  const creditButtonLabel = isPurchasing ? 'Buying…' : `Buy 1 fill-in credit · ${priceLabel}`;
+  const spotlightColors = getSpotlightGradient(colors, isDark, 'primary');
+
+  const freeProgressPct =
+    fillInPricing && fillInPricing.freeAllowance > 0
+      ? Math.max(0, Math.min(100, (fillInPricing.freeRemaining / fillInPricing.freeAllowance) * 100))
+      : 0;
+
+  const statusText = fillInPricing
+    ? fillInPricing.freeRemaining > 0
+      ? 'Free posts available'
+      : fillInPricing.creditBalance > 0
+        ? 'Ready to post'
+        : 'Credit needed'
+    : '';
+
+  const pricingRules: PricingRuleItem[] = [
+    {
+      icon: 'sparkles-outline',
+      accent: 'tertiary',
+      title: 'Free to get started',
+      description: `Your first ${fillInPricing?.freeAllowance ?? FILL_IN_FREE_POSTS_PER_CLINIC} fill-in posts are free${perLocation}. Drafts are always free.`,
+    },
+    {
+      icon: 'flash-outline',
+      accent: 'primary',
+      title: 'Pay only when a shift goes live',
+      description: `After your free posts, each fill-in uses 1 credit (${priceLabel}) when published. Edits never charge.`,
+    },
+    {
+      icon: 'refresh-outline',
+      accent: 'warning',
+      title: '15-minute grace refund',
+      description:
+        'Cancel within 15 minutes of going live and your credit returns to your balance. Credits are never refunded as cash.',
+    },
+  ];
+
+  const getRuleAccentColors = (accent: PricingRuleItem['accent']) => {
+    const base =
+      accent === 'tertiary'
+        ? colors.tertiary
+        : accent === 'warning'
+          ? colors.warning
+          : colors.primary;
+    return {
+      fg: base,
+      bg: colorWithAlpha(base, isDark ? 0.18 : 0.12),
+    };
+  };
 
   return (
     <View style={styles.content}>
-      {showSubscriptionHealNotice ? (
-        <Text style={[styles.notice, styles.noticeEmphasis]}>
-          Subscription found — refreshing…
-        </Text>
-      ) : null}
+      {fillInPricing ? (
+        <View style={styles.heroCard}>
+          <LinearGradient
+            colors={spotlightColors}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.heroGradient}>
+            <View style={styles.heroHeader}>
+              <View style={styles.heroTitleGroup}>
+                <View style={styles.heroIconBadge}>
+                  <Ionicons name="wallet-outline" size={18} color={colors.primary} />
+                </View>
+                <Text style={styles.heroTitle}>Fill-in balance</Text>
+              </View>
+              <View
+                style={[
+                  styles.statusPill,
+                  fillInPricing.canPublishFillIn ? styles.statusPillReady : styles.statusPillEmpty,
+                ]}>
+                <View
+                  style={[
+                    styles.statusDot,
+                    {
+                      backgroundColor: fillInPricing.canPublishFillIn
+                        ? colors.tertiary
+                        : colors.warning,
+                    },
+                  ]}
+                />
+                <Text
+                  style={[
+                    styles.statusPillText,
+                    {
+                      color: fillInPricing.canPublishFillIn ? colors.tertiary : colors.warning,
+                    },
+                  ]}>
+                  {statusText}
+                </Text>
+              </View>
+            </View>
 
-      {billing ? (
-        <BillingHero
-          billing={billing}
-          canManageSubscription={canManageSubscription}
-          isManagingSubscription={isManagingSubscription}
-          isPurchaseBillingAvailable={isPurchaseBillingAvailable}
-          isPurchasing={isPurchasing}
-          activeBillingCycle={activeBillingCycle}
-          activePriceLabel={activePriceLabel}
-          recommendedUpgradeLabel={
-            recommendedUpgrade
-              ? `Upgrade to ${getClinicPlanLabel(recommendedUpgrade)}`
-              : null
-          }
-          onManageSubscription={() => {
-            setLocalError(null);
-            void manageSubscription().catch(() => {});
-          }}
-          onUpgrade={
-            recommendedUpgrade
-              ? () => {
-                  const pkg = getRecommendedPackage(recommendedUpgrade);
-                  if (!pkg && isGroupUpgradePlan(recommendedUpgrade)) {
-                    if (!hasGroupPackages) {
-                      setLocalError(
-                        'Group plans are not available for purchase yet. Check back after Group Starter and Group Pro are configured in the App Store and RevenueCat.',
-                      );
-                      return;
-                    }
-                    setLocalError(null);
-                    scrollToGroupPlans();
-                    return;
-                  }
-                  void handlePurchase(pkg);
-                }
-              : undefined
-          }
-          onComparePlans={scrollToComparePlans}
-        />
-      ) : null}
+            <View style={styles.statRow}>
+              <View style={[styles.statTile, styles.statTileFree]}>
+                <View style={styles.statTopRow}>
+                  <View
+                    style={[
+                      styles.statMiniIcon,
+                      { backgroundColor: colorWithAlpha(colors.tertiary, isDark ? 0.24 : 0.16) },
+                    ]}>
+                    <Ionicons name="gift-outline" size={13} color={colors.tertiary} />
+                  </View>
+                  <Text style={[styles.statLabel, { color: colors.tertiary }]}>Free posts</Text>
+                </View>
+                <View style={styles.statValueRow}>
+                  <Text style={styles.statValue}>{fillInPricing.freeRemaining}</Text>
+                  <Text style={styles.statValueSuffix}>of {fillInPricing.freeAllowance}</Text>
+                </View>
+                <View style={styles.progressTrack}>
+                  <View style={[styles.progressFill, { width: `${freeProgressPct}%` }]} />
+                </View>
+              </View>
 
-      <View ref={plansSectionRef} style={styles.compareSection}>
-        <PlanComparisonIntro isGroupFamily={isGroupFamily} plain={isWebSheet} />
+              <View style={[styles.statTile, styles.statTileCredits]}>
+                <View style={styles.statTopRow}>
+                  <View
+                    style={[
+                      styles.statMiniIcon,
+                      { backgroundColor: colorWithAlpha(colors.primary, isDark ? 0.24 : 0.16) },
+                    ]}>
+                    <Ionicons name="ticket-outline" size={13} color={colors.primary} />
+                  </View>
+                  <Text style={[styles.statLabel, { color: colors.primary }]}>Credits</Text>
+                </View>
+                <View style={styles.statValueRow}>
+                  <Text style={styles.statValue}>{fillInPricing.creditBalance}</Text>
+                </View>
+                <Text style={styles.statMeta}>1 credit = 1 live post</Text>
+              </View>
+            </View>
 
-        {!isWebSheet && isWebBillingAvailable ? (
-          <Text style={styles.helper}>
-            Subscribe on the web — your plan syncs with the iOS app on this clinic account.
-          </Text>
-        ) : null}
-
-        {!isPurchaseBillingAvailable ? (
-          <Text style={styles.helper}>
-            In-app purchases require the native iOS app with App Store products configured. You can
-            still review plans here.
-          </Text>
-        ) : null}
-
-        {isGroupFamily && !hasGroupPackages ? (
-          <Text style={[styles.notice, emphasizeGroupCaps && styles.noticeEmphasis]}>
-            {emphasizeGroupCaps
-              ? 'To add more locations or managers, upgrade to Group Starter or Group Pro.'
-              : 'Group Starter and Group Pro will appear here once configured in App Store Connect and RevenueCat.'}
-          </Text>
-        ) : null}
-
-        {isPurchaseBillingAvailable &&
-        (isGroupFamily ? hasGroupPackages : hasClinicPackages || hasGroupPackages) ? (
-          <View style={styles.cycleWrap}>
-            <BillingCycleToggle
-              value={billingCycle}
-              onChange={setBillingCycle}
-              hasMonthly={hasMonthly}
-              hasYearly={hasYearly}
-              yearlySavingsPercent={maxYearlySavingsPercent}
+            <View style={styles.purchaseSection}>
+              <View style={styles.priceCaptionRow}>
+                <Text style={styles.priceCaptionLabel}>Pay-as-you-go fill-in credit</Text>
+                <View style={styles.pricePill}>
+                  <Text style={styles.pricePillText}>{priceLabel} each</Text>
+                </View>
+              </View>
+              <OnboardingButton
+                label={creditButtonLabel}
+                disabled={!isPurchaseBillingAvailable || !fillInCreditPackage || isPurchasing}
+                onPress={() => void handleBuyCredit()}
+              />
+              {!isPurchaseBillingAvailable ? (
+                <View style={styles.infoBanner}>
+                  <Ionicons
+                    name="information-circle-outline"
+                    size={16}
+                    color={colors.labelSecondary}
+                  />
+                  <Text style={styles.infoBannerText}>
+                    Credits can’t be bought on this device yet.
+                  </Text>
+                </View>
+              ) : !fillInCreditPackage ? (
+                <View style={styles.infoBanner}>
+                  <Ionicons
+                    name="information-circle-outline"
+                    size={16}
+                    color={colors.labelSecondary}
+                  />
+                  <Text style={styles.infoBannerText}>
+                    Credit pricing isn’t set up in the store yet. Check back soon.
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          </LinearGradient>
+        </View>
+      ) : (
+        <ProfileSettingsCard title="Fill-in posts">
+          <View style={styles.emptyState}>
+            <View style={styles.emptyIconWrap}>
+              <Ionicons name="cloud-offline-outline" size={22} color={colors.warning} />
+            </View>
+            <View style={{ gap: 4 }}>
+              <Text style={styles.emptyTitle}>Could not load fill-in pricing</Text>
+              <Text style={styles.emptySubtitle}>
+                Check your connection and try again to see your balance.
+              </Text>
+            </View>
+            <OnboardingButton
+              label="Try again"
+              variant="secondary"
+              onPress={() => void refreshFillInPricing()}
             />
           </View>
-        ) : null}
+        </ProfileSettingsCard>
+      )}
 
-        <View ref={isGroupFamily ? groupPlansSectionRef : undefined} style={styles.planList}>
-          {isGroupFamily ? (
-            <>
-              <PlanComparisonCard
-                plan="free"
-                priceLabel={CLINIC_PLAN_MARKETING.free.fallbackPriceLabel}
-                billingCycleLabel="Includes 2 locations, 1 manager per location, and 1+1 posts"
-                isCurrent={currentPlan === 'free'}
-                actionLabel={currentPlan === 'free' ? 'Current plan' : 'Included with your account'}
-                actionVariant="secondary"
-                disabled
-              />
-              <PlanComparisonCard
-                plan="group_starter"
-                priceLabel={groupStarterPrice}
-                billingCycleLabel={
-                  hasGroupPackages
-                    ? getBillingCycleLabel(billingCycle, groupStarterMonthly, groupStarterYearly)
-                    : 'Coming soon'
-                }
-                yearlySavings={billingCycle === 'yearly' ? groupStarterYearlySavings : null}
-                isCurrent={currentPlan === 'group_starter'}
-                isRecommended={currentPlan === 'free'}
-                actionLabel={
-                  currentPlan === 'group_starter'
-                    ? 'Current plan'
-                    : currentPlan === 'group_pro'
-                      ? 'Included in Group Pro'
-                      : hasGroupPackages
-                        ? 'Upgrade to Group Starter'
-                        : 'Coming soon'
-                }
-                actionVariant={currentPlan === 'free' ? 'primary' : 'secondary'}
-                disabled={
-                  !isPurchaseBillingAvailable ||
-                  !hasGroupPackages ||
-                  currentPlan === 'group_starter' ||
-                  currentPlan === 'group_pro' ||
-                  isPurchasing
-                }
-                loading={isPurchasing}
-                onPress={
-                  isPurchaseBillingAvailable &&
-                  hasGroupPackages &&
-                  currentPlan === 'free'
-                    ? () =>
-                        void handlePurchase(
-                          groupStarterPackage ?? groupStarterMonthly ?? groupStarterYearly,
-                        )
-                    : undefined
-                }
-              />
-              <PlanComparisonCard
-                plan="group_pro"
-                priceLabel={groupProPrice}
-                billingCycleLabel={
-                  hasGroupPackages
-                    ? getBillingCycleLabel(billingCycle, groupProMonthly, groupProYearly)
-                    : 'Coming soon'
-                }
-                yearlySavings={billingCycle === 'yearly' ? groupProYearlySavings : null}
-                isCurrent={currentPlan === 'group_pro'}
-                isRecommended={currentPlan === 'group_starter'}
-                actionLabel={
-                  currentPlan === 'group_pro'
-                    ? 'Current plan'
-                    : hasGroupPackages
-                      ? 'Upgrade to Group Pro'
-                      : 'Coming soon'
-                }
-                actionVariant="primary"
-                disabled={
-                  !isPurchaseBillingAvailable ||
-                  !hasGroupPackages ||
-                  currentPlan === 'group_pro' ||
-                  isPurchasing
-                }
-                loading={isPurchasing}
-                onPress={
-                  isPurchaseBillingAvailable &&
-                  hasGroupPackages &&
-                  currentPlan !== 'group_pro'
-                    ? () =>
-                        void handlePurchase(groupProPackage ?? groupProMonthly ?? groupProYearly)
-                    : undefined
-                }
-              />
-            </>
-          ) : (
-            <>
-              <PlanComparisonCard
-                plan="free"
-                priceLabel={CLINIC_PLAN_MARKETING.free.fallbackPriceLabel}
-                billingCycleLabel="Includes 1 active role and 1 active fill-in"
-                isCurrent={currentPlan === 'free'}
-                actionLabel={currentPlan === 'free' ? 'Current plan' : 'Included with your account'}
-                actionVariant="secondary"
-                disabled
-              />
-              <PlanComparisonCard
-                plan="starter"
-                priceLabel={starterPrice}
-                billingCycleLabel={getBillingCycleLabel(
-                  billingCycle,
-                  starterMonthly,
-                  starterYearly,
-                )}
-                yearlySavings={billingCycle === 'yearly' ? starterYearlySavings : null}
-                isCurrent={currentPlan === 'starter'}
-                isRecommended={currentPlan === 'free'}
-                actionLabel={
-                  currentPlan === 'starter'
-                    ? 'Current plan'
-                    : currentPlan === 'pro' || isOnGroupPaidPlan
-                      ? 'Included in higher plan'
-                      : 'Upgrade to Starter'
-                }
-                actionVariant={currentPlan === 'free' ? 'primary' : 'secondary'}
-                disabled={
-                  !isPurchaseBillingAvailable ||
-                  currentPlan === 'starter' ||
-                  currentPlan === 'pro' ||
-                  isOnGroupPaidPlan ||
-                  isPurchasing
-                }
-                loading={isPurchasing}
-                onPress={
-                  isPurchaseBillingAvailable && currentPlan === 'free'
-                    ? () => void handlePurchase(starterPackage ?? starterMonthly ?? starterYearly)
-                    : undefined
-                }
-              />
-              <PlanComparisonCard
-                plan="pro"
-                priceLabel={proPrice}
-                billingCycleLabel={getBillingCycleLabel(billingCycle, proMonthly, proYearly)}
-                yearlySavings={billingCycle === 'yearly' ? proYearlySavings : null}
-                isCurrent={currentPlan === 'pro'}
-                isRecommended={currentPlan === 'starter'}
-                actionLabel={
-                  currentPlan === 'pro'
-                    ? 'Current plan'
-                    : isOnGroupPaidPlan
-                      ? 'Included in higher plan'
-                      : 'Upgrade to Pro'
-                }
-                actionVariant="primary"
-                disabled={
-                  !isPurchaseBillingAvailable ||
-                  currentPlan === 'pro' ||
-                  isOnGroupPaidPlan ||
-                  isPurchasing
-                }
-                loading={isPurchasing}
-                onPress={
-                  isPurchaseBillingAvailable && !isOnClinicPaidPlan && !isOnGroupPaidPlan
-                    ? () => void handlePurchase(proPackage ?? proMonthly ?? proYearly)
-                    : undefined
-                }
-              />
-            </>
-          )}
+      <ProfileSettingsCard title="How pricing works">
+        <View style={styles.ruleList}>
+          {pricingRules.map((rule) => {
+            const accent = getRuleAccentColors(rule.accent);
+            return (
+              <View key={rule.title} style={styles.ruleRow}>
+                <View style={[styles.ruleIconWrap, { backgroundColor: accent.bg }]}>
+                  <Ionicons name={rule.icon} size={17} color={accent.fg} />
+                </View>
+                <View style={styles.ruleTextWrap}>
+                  <Text style={styles.ruleTitle}>{rule.title}</Text>
+                  <Text style={styles.ruleDescription}>{rule.description}</Text>
+                </View>
+              </View>
+            );
+          })}
         </View>
-      </View>
+      </ProfileSettingsCard>
+
+      {legacyPlan ? (
+        <ProfileSettingsCard title="Subscription">
+          <View style={styles.actions}>
+            <View style={styles.legacyBadge}>
+              <Ionicons name="ribbon-outline" size={14} color={colors.primary} />
+              <Text style={styles.legacyBadgeText}>{getClinicPlanLabel(legacyPlan)} plan</Text>
+            </View>
+            <Text style={styles.body}>
+              You have an active {getClinicPlanLabel(legacyPlan)} subscription from before
+              per-post pricing. It stays active until it ends. Fill-in posts are still charged per
+              post.
+            </Text>
+            {canManageSubscription ? (
+              <OnboardingButton
+                label={isManagingSubscription ? 'Opening…' : 'Manage subscription'}
+                variant="secondary"
+                disabled={isManagingSubscription}
+                onPress={handleManageSubscription}
+              />
+            ) : null}
+          </View>
+        </ProfileSettingsCard>
+      ) : null}
 
       {isPurchaseBillingAvailable ? (
         <Pressable
           style={styles.actionLink}
-          disabled={isRestoring || isHealingSubscription}
-          onPress={() => {
-            setLocalError(null);
-            void restorePurchases().catch(() => {});
-          }}>
+          disabled={isRestoring}
+          onPress={handleRestore}>
+          <Ionicons name="refresh-outline" size={15} color={colors.primary} />
           <Text style={styles.actionLinkText}>
-            {isRestoring || isHealingSubscription ? 'Restoring…' : 'Restore purchases'}
+            {isRestoring ? 'Restoring…' : 'Restore purchases'}
           </Text>
         </Pressable>
       ) : null}
@@ -732,8 +676,4 @@ export function ClinicBillingScreenContent({
       <FormErrorBanner message={localError ?? billingError} />
     </View>
   );
-}
-
-export function openClinicBillingScreen() {
-  router.push(CLINIC_PROFILE_BILLING);
 }

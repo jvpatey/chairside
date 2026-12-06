@@ -7,7 +7,7 @@ import type { PersonNameParts } from './authDisplayName';
 import { resolveFunctionErrorMessage } from './errors';
 import { setClinicAccountType } from './clinicOrganization';
 import { upsertClinicProfile } from './clinicProfile';
-import { updateProfileName, setProfileRole } from './profile';
+import { getProfile, updateProfileName, setProfileRole } from './profile';
 import type { UserRole } from './types';
 import { ensureWorkerProfileRow, upsertWorkerProfile } from './workerProfile';
 
@@ -289,9 +289,12 @@ export async function verifyAuthPhoneBind(
   if (error) throw error;
 
   // Hosted Auth requires phone_change OTP; some local setups apply updateUser immediately.
-  // Either way, persist the verified number on the worker profile for SMS alerts.
+  // Workers: persist the verified number on the worker profile for SMS alerts.
+  // Clinics: worker_profiles requires the worker role (DB trigger), so skip it here;
+  // the clinic caller saves the number to clinic_profiles after this resolves.
   const storagePhone = authPhoneToStorageDigits(e164);
-  if (storagePhone) {
+  const profile = await getProfile(userId);
+  if (storagePhone && profile?.role !== 'clinic') {
     await ensureWorkerProfileRow(userId);
     await upsertWorkerProfile(userId, { phone: storagePhone });
   }

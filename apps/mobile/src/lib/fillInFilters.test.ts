@@ -6,6 +6,7 @@ import {
   getWorkerOpenListExcludedShiftIds,
   isFillInsTabMode,
   partitionWorkerShiftApplications,
+  resolveDefaultWorkerFillInsHubTab,
   resolveWorkerFillInsTabMode,
 } from '@/lib/fillInFilters';
 
@@ -62,17 +63,54 @@ describe('partitionWorkerShiftApplications', () => {
       id: 'app-applied',
       status: 'applied',
       shift_date: '2099-01-15',
+      post_status: 'live',
     });
     const hired = makeApplication({
       id: 'app-hired',
       status: 'hired',
       shift_date: '2099-01-16',
+      post_status: 'filled',
     });
 
     const result = partitionWorkerShiftApplications([applied, hired]);
 
     expect(result.upcomingInProgress.map((row) => row.id)).toEqual(['app-applied']);
     expect(result.upcomingConfirmed.map((row) => row.id)).toEqual(['app-hired']);
+  });
+
+  it('drops cover requests when the fill-in is filled, closed, or deleted', () => {
+    const filled = makeApplication({
+      id: 'app-filled',
+      status: 'applied',
+      shift_date: '2099-01-15',
+      post_status: 'filled',
+      shift_post_id: 'shift-filled',
+    });
+    const closed = makeApplication({
+      id: 'app-closed',
+      status: 'applied',
+      shift_date: '2099-01-16',
+      post_status: 'closed',
+      shift_post_id: 'shift-closed',
+    });
+    const deleted = makeApplication({
+      id: 'app-deleted',
+      status: 'applied',
+      shift_date: '2099-01-17',
+      post_status: null,
+      shift_post_id: null,
+    });
+    const live = makeApplication({
+      id: 'app-live',
+      status: 'applied',
+      shift_date: '2099-01-18',
+      post_status: 'live',
+      shift_post_id: 'shift-live',
+    });
+
+    const result = partitionWorkerShiftApplications([filled, closed, deleted, live]);
+
+    expect(result.upcomingInProgress.map((row) => row.id)).toEqual(['app-live']);
   });
 });
 
@@ -132,6 +170,37 @@ describe('filterShiftPostsForFillInsListMode', () => {
       filterShiftPostsForFillInsListMode([filledUpcoming], 'history', 'all', 'all', 'past'),
     ).toEqual([]);
   });
+
+  it('keeps drafts out of Active and History, listed by last edited in Drafts', () => {
+    const olderDraft = makeShiftPost({
+      id: 'shift-draft-old',
+      status: 'draft',
+      shift_date: '2099-01-15',
+      updated_at: '2026-08-09T12:00:00.000Z',
+    });
+    const newerDraft = makeShiftPost({
+      id: 'shift-draft-new',
+      status: 'draft',
+      shift_date: '2099-01-20',
+      updated_at: '2026-08-10T12:00:00.000Z',
+    });
+    const live = makeShiftPost({
+      id: 'shift-live',
+      status: 'live',
+      shift_date: '2099-01-16',
+    });
+    const shifts = [olderDraft, live, newerDraft];
+
+    expect(
+      filterShiftPostsForFillInsListMode(shifts, 'drafts', 'all', 'all', 'all').map((s) => s.id),
+    ).toEqual(['shift-draft-new', 'shift-draft-old']);
+    expect(
+      filterShiftPostsForFillInsListMode(shifts, 'history', 'all', 'all', 'all').map((s) => s.id),
+    ).toEqual([]);
+    expect(
+      filterShiftPostsForFillInsListMode(shifts, 'active', 'open', 'all', 'all').map((s) => s.id),
+    ).toEqual(['shift-live']);
+  });
 });
 
 describe('isFillInsTabMode', () => {
@@ -159,7 +228,59 @@ describe('resolveWorkerFillInsTabMode', () => {
         status: 'applied',
         shift_date: '2099-01-15',
         status_closed_by: null,
+        post_status: 'live',
+        shift_post_id: 'shift-1',
       }),
     ).toBe('pending');
+  });
+
+  it('maps closed or deleted cover requests to history', () => {
+    expect(
+      resolveWorkerFillInsTabMode({
+        status: 'applied',
+        shift_date: '2099-01-15',
+        status_closed_by: null,
+        post_status: 'closed',
+        shift_post_id: 'shift-1',
+      }),
+    ).toBe('history');
+    expect(
+      resolveWorkerFillInsTabMode({
+        status: 'applied',
+        shift_date: '2099-01-15',
+        status_closed_by: null,
+        post_status: null,
+        shift_post_id: null,
+      }),
+    ).toBe('history');
+  });
+});
+
+describe('resolveDefaultWorkerFillInsHubTab', () => {
+  it('prefers confirmed when any upcoming confirmed exist', () => {
+    expect(
+      resolveDefaultWorkerFillInsHubTab({
+        upcomingConfirmed: 1,
+        upcomingPending: 2,
+      }),
+    ).toBe('confirmed');
+  });
+
+  it('falls back to pending when only in-progress requests exist', () => {
+    expect(
+      resolveDefaultWorkerFillInsHubTab({
+        upcomingConfirmed: 0,
+        upcomingPending: 1,
+      }),
+    ).toBe('pending');
+  });
+
+  it('defaults to nearby when neither inbox has upcoming items', () => {
+    expect(
+      resolveDefaultWorkerFillInsHubTab({
+        upcomingConfirmed: 0,
+        upcomingPending: 0,
+      }),
+    ).toBe('open');
   });
 });

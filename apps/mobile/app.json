@@ -2,7 +2,7 @@
   "expo": {
     "name": "Chairside",
     "slug": "chairside",
-    "version": "1.2.6",
+    "version": "2.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "chairside",
@@ -86,7 +86,7 @@
       [
         "@rnmapbox/maps",
         {
-          "RNMapboxMapsVersion": "11.20.1"
+          "RNMapboxMapsVersion": "11.33.0"
         }
       ],
       "expo-sharing",

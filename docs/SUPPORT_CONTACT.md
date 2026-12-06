@@ -6,7 +6,7 @@ The `/support` page submits messages via the `support-contact` Supabase Edge Fun
 
 1. Open [app.ca.pingram.io](https://app.ca.pingram.io) → **Email Playground**.
 2. Create notification type **`support_contact`** with the **Email** channel enabled (`type` is required on `POST /email`).
-3. **Domains** — verify `chairside.app` before production so `fromAddress` can be `support@chairside.app`. Until then use `noreply@pingram.io`.
+3. **Domains** — verify `chairsidedental.app` before production so `fromAddress` can be `support@chairsidedental.app`. Until then use `noreply@pingram.io`.
 4. Send a test from **Email Playground** to confirm delivery.
 
 Use **Code samples → Supabase → Custom notifications via Edge Functions** (not the SMTP tab — that is for Supabase Auth emails).

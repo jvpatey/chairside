@@ -219,6 +219,31 @@ export function isWorkerJobApplicationPipelineActive(application: {
   );
 }
 
+const WORKER_FILL_IN_COVER_REQUEST_STATUSES = new Set([
+  'applied',
+  'reviewed',
+  'in_progress',
+  'interview_offered',
+  'interview_scheduled',
+]);
+
+/**
+ * True while a candidate's fill-in cover request should stay in Requested.
+ * Closed/filled/deleted posts drop out even if the application row was not rejected yet.
+ */
+export function isWorkerFillInCoverRequestActive(application: {
+  status?: string | null;
+  post_status?: string | null;
+  shift_post_id?: string | null;
+}): boolean {
+  if (!application.status || !WORKER_FILL_IN_COVER_REQUEST_STATUSES.has(application.status)) {
+    return false;
+  }
+  if (!application.shift_post_id) return false;
+  if (application.post_status === 'filled' || application.post_status === 'closed') return false;
+  return true;
+}
+
 export function isScreeningStageStatus(status: string | null | undefined): boolean {
   return status === 'screening_submitted';
 }

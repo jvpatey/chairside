@@ -8,7 +8,7 @@ import { OnboardingButton } from '@/components/onboarding/OnboardingButton';
 import { WebLandingHeroHeadline } from '@/components/web/marketing/WebLandingHeroHeadline.web';
 import { WebPageEnter } from '@/components/ui/WebPageEnter';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
-import { CONTENT_MAX_WIDTH } from '@/lib/breakpoints';
+import { CONTENT_MAX_WIDTH, getMarketingPageGutter } from '@/lib/breakpoints';
 import {
   webHover,
   webOnlyStyle,
@@ -46,6 +46,8 @@ function LandingHeroSubtitle({ align = 'left' }: { align?: 'left' | 'center' }) 
 /** Phone web: wordmark → headline → blurb → CTAs → looping phone demo. */
 function MobileWebLandingHero({ windowHeight }: { windowHeight: number }) {
   const insets = useSafeAreaInsets();
+  const { width } = useResponsiveLayout();
+  const pageGutter = getMarketingPageGutter(width);
   const topPad = insets.top + NAV_CLEARANCE;
   const bottomPad = Math.max(insets.bottom + 24, 32);
 
@@ -54,7 +56,7 @@ function MobileWebLandingHero({ windowHeight }: { windowHeight: number }) {
       justifyContent: 'flex-start' as const,
       paddingTop: topPad,
       paddingBottom: bottomPad,
-      paddingHorizontal: spacing.lg,
+      paddingHorizontal: pageGutter,
       position: 'relative' as const,
       overflow: 'hidden' as const,
       minHeight: Math.max(720, windowHeight),
@@ -212,13 +214,15 @@ function MobileWebLandingHero({ windowHeight }: { windowHeight: number }) {
 
 function DesktopWebLandingHero({ windowHeight }: { windowHeight: number }) {
   const insets = useSafeAreaInsets();
+  const { width } = useResponsiveLayout();
+  const pageGutter = getMarketingPageGutter(width);
 
   const styles = useThemedStyles(({ colors, spacing, isDark }) => ({
     section: {
       justifyContent: 'center' as const,
       paddingTop: insets.top + NAV_CLEARANCE,
       paddingBottom: spacing.xl * 1.5,
-      paddingHorizontal: spacing.lg,
+      paddingHorizontal: pageGutter,
       position: 'relative' as const,
       overflow: 'visible' as const,
       minHeight: Math.max(680, windowHeight),

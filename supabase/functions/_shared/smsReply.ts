@@ -66,10 +66,17 @@ export async function verifyPingramSignature(input: {
 
 export type SmsReply =
   | { kind: 'yes'; code: string | null }
+  | { kind: 'no'; code: string | null }
   | { kind: 'help' }
   | { kind: 'unknown' };
 
-/** Parses "YES", "yes 4821", "Y 4821", "4821 yes", "HELP". */
+const YES_WORDS = new Set(['YES', 'Y', 'YEP']);
+const NO_WORDS = new Set(['NO', 'NOPE', 'DECLINE']);
+
+/**
+ * Parses "YES", "yes 4821", "Y 4821", "4821 yes", "NO 4821", "HELP".
+ * "NO" is a decline; clinics reply to their cover-request text with it.
+ */
 export function parseSmsReply(text: string): SmsReply {
   const normalized = text
     .toUpperCase()
@@ -81,11 +88,10 @@ export function parseSmsReply(text: string): SmsReply {
   if (/^(HELP|INFO)\b/.test(normalized)) return { kind: 'help' };
 
   const words = normalized.split(' ');
-  const hasYes = words.some((word) => word === 'YES' || word === 'Y' || word === 'YEP');
-  if (!hasYes) return { kind: 'unknown' };
-
   const code = words.find((word) => /^\d{4}$/.test(word)) ?? null;
-  return { kind: 'yes', code };
+  if (words.some((word) => YES_WORDS.has(word))) return { kind: 'yes', code };
+  if (words.some((word) => NO_WORDS.has(word))) return { kind: 'no', code };
+  return { kind: 'unknown' };
 }
 
 export type OpenOffer = { id: string; code: string; shift_post_id: string };
@@ -127,17 +133,67 @@ export const SMS_REPLY_COPY = {
   error: `Chairside: something went wrong sending your request. ${APP_POINTER}`,
 } as const;
 
+/** Outcomes from decide_fill_in_by_reply (clinic side of a text reply). */
+export type ClinicReplyOutcome =
+  | 'accepted'
+  | 'declined'
+  | 'filled'
+  | 'already_decided'
+  | 'expired'
+  | 'unavailable'
+  | 'none'
+  | 'code_not_found'
+  | 'ambiguous'
+  | 'error';
+
+const CLINIC_APP_POINTER = 'Open the Chairside app for your fill-ins.';
+
+export const CLINIC_SMS_REPLY_COPY = {
+  none: `Chairside: you have no open fill-in requests to reply to. ${CLINIC_APP_POINTER}`,
+  codeNotFound: `Chairside: that code doesn't match an open fill-in request. Check the code in your text, or ${CLINIC_APP_POINTER.toLowerCase()}`,
+  ambiguous:
+    'Chairside: you have more than one open fill-in request. Reply YES or NO with the 4-digit code from the text you want.',
+  error: `Chairside: something went wrong with your reply. ${CLINIC_APP_POINTER}`,
+} as const;
+
+/** Reply copy for a clinic's YES/NO text. The worker's name is shown when we have it. */
+export function clinicReplyReply(outcome: ClinicReplyOutcome, workerName: string | null): string {
+  const who = workerName?.trim() || 'the candidate';
+  switch (outcome) {
+    case 'accepted':
+      return `Chairside: You're covered - ${who} is confirmed. Details are in the Chairside app.`;
+    case 'declined':
+      return `Chairside: You declined ${who}. They've been notified.`;
+    case 'filled':
+      return `Chairside: This fill-in is already filled. ${CLINIC_APP_POINTER}`;
+    case 'already_decided':
+      return `Chairside: This request was already answered. ${CLINIC_APP_POINTER}`;
+    case 'expired':
+      return `Chairside: This request has expired. ${CLINIC_APP_POINTER}`;
+    case 'unavailable':
+      return `Chairside: This request is no longer available. ${CLINIC_APP_POINTER}`;
+    case 'none':
+      return CLINIC_SMS_REPLY_COPY.none;
+    case 'code_not_found':
+      return CLINIC_SMS_REPLY_COPY.codeNotFound;
+    case 'ambiguous':
+      return CLINIC_SMS_REPLY_COPY.ambiguous;
+    case 'error':
+      return CLINIC_SMS_REPLY_COPY.error;
+  }
+}
+
 export function outcomeReply(outcome: CoverRequestOutcome, clinicName: string): string {
   switch (outcome) {
     case 'requested':
-      return `Chairside: request sent to ${clinicName}. You'll get a Chairside notification if they confirm you.`;
+      return `Chairside: Request sent to ${clinicName}. We'll text you if they confirm.`;
     case 'already_requested':
-      return `Chairside: you've already requested this fill-in at ${clinicName}. You'll get a Chairside notification if they confirm you.`;
+      return `Chairside: You've already requested this fill-in at ${clinicName}. We'll text you if they confirm.`;
     case 'already_confirmed':
-      return `Chairside: you're already confirmed for this fill-in at ${clinicName}. See details in the Chairside app.`;
+      return `Chairside: You're already in for this fill-in at ${clinicName}. See details in the Chairside app.`;
     case 'shift_unavailable':
-      return `Chairside: sorry, this fill-in at ${clinicName} is no longer available. ${APP_POINTER}`;
+      return `Chairside: Sorry, this fill-in at ${clinicName} is no longer available. ${APP_POINTER}`;
     case 'not_eligible':
-      return `Chairside: we couldn't request this fill-in from your account. ${APP_POINTER}`;
+      return `Chairside: We couldn't request this fill-in from your account. ${APP_POINTER}`;
   }
 }

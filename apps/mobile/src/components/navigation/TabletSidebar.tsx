@@ -18,6 +18,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChairsideWordmark } from '@/components/brand/ChairsideWordmark';
+import { ClinicLocationScopeSwitcher } from '@/components/clinic/ClinicLocationScopeSwitcher';
 import { getSidebarNavIconColor } from '@/components/navigation/sidebarNavIcons';
 import { AccountMenuSheetHeader } from '@/components/navigation/AccountMenuSheetHeader';
 import { ActionMenuSheet } from '@/components/ui/ActionMenuSheet';
@@ -39,14 +40,18 @@ import {
   CLINIC_HOME,
   CLINIC_PROFILE,
   CLINIC_PROFILE_ACCOUNT,
+  CLINIC_PROFILE_BILLING,
   CLINIC_PROFILE_NOTIFICATIONS,
   getAdminRouteForRole,
+  getPostShiftRoute,
   WORKER_HOME,
   getWorkerFillInAvailabilityRoute,
   WORKER_PROFILE,
   WORKER_PROFILE_PROFESSIONAL,
   WORKER_PROFILE_NOTIFICATIONS,
 } from '@/lib/routing';
+import { guardClinicPosting } from '@/lib/clinicPostingGuard';
+import { FILL_IN_ICON } from '@/lib/fillInIcons';
 import { isPlatformAdminEmail } from '@/lib/platformAdmin';
 import {
   TABLET_SIDEBAR_SECTIONS,
@@ -162,7 +167,15 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
   const { photoUri } = useProfilePhoto();
   const { logoUri } = useClinicLogo();
   const { photoUri: memberPhotoUri } = useClinicMemberPhoto();
-  const { clinicProfile, isGroup, organization, accessibleLocations } = useClinicProfile();
+  const {
+    clinicProfile,
+    isGroup,
+    isOwner,
+    isProfileComplete,
+    locations,
+    organization,
+    accessibleLocations,
+  } = useClinicProfile();
   const { billing } = useClinicBilling();
   const { workerProfile } = useWorkerProfile();
   const isWeb = Platform.OS === 'web';
@@ -173,7 +186,8 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
   const [edgeHovered, setEdgeHovered] = useState(false);
   const [accountMenuVisible, setAccountMenuVisible] = useState(false);
   const { signOut } = useSignOut();
-  const showEdgeCollapse = !isWeb || edgeHovered;
+  // Collapse control is web-only; native iPad stays expanded.
+  const showEdgeCollapse = isWeb && edgeHovered;
 
   const syncEdgeHover = useCallback(
     (clientX: number | undefined, clientY: number | undefined) => {
@@ -250,7 +264,7 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
     toggleButton: {
       width: 36,
       height: 36,
-      borderRadius: 10,
+      borderRadius: radii.sm,
       alignItems: 'center',
       justifyContent: 'center',
       flexShrink: 0,
@@ -276,7 +290,7 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
     sidebarEdgeCollapseButton: {
       width: 28,
       height: 28,
-      borderRadius: 14,
+      borderRadius: radii.pill,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: colors.surface,
@@ -305,9 +319,6 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
           transform: [{ translateX: 4 }],
         } as ViewStyle)
       : {},
-    sidebarEdgeCollapseButtonNative: {
-      opacity: 0.88,
-    },
     brandSection: {
       flexShrink: 0,
       paddingBottom: spacing.sm,
@@ -319,7 +330,8 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
     brandSectionCollapsed: {
       alignItems: 'center',
       width: '100%',
-      overflow: 'hidden',
+      // Do not clip here — the stacked wordmark ascenders + morph swing need room.
+      overflow: 'visible',
     },
     brandWordmarkWrap: {
       paddingHorizontal: spacing.xs,
@@ -331,18 +343,21 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
       alignItems: 'center',
       justifyContent: 'center',
       width: '100%',
-      paddingVertical: spacing.xs,
-      minHeight: 36,
+      paddingVertical: spacing.sm,
+      // Stacked "chair" / "side" lockup is taller than the inline mark.
+      minHeight: 56,
+      overflow: 'visible',
     },
     accountRow: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.sm,
-      minHeight: 36,
-      paddingVertical: 7,
+      minHeight: 44,
+      paddingVertical: 8,
       paddingHorizontal: spacing.sm,
       borderRadius: isWeb ? 10 : 8,
       marginBottom: spacing.xs,
+      overflow: 'visible',
       ...webPointer(),
     },
     accountRowCollapsed: {
@@ -354,9 +369,8 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
       gap: 0,
     },
     accountRowLabel: {
-      flex: 1,
-      minWidth: 0,
       fontSize: 13,
+      lineHeight: 18,
       fontWeight: '500' as const,
       color: colors.labelPrimary,
     },
@@ -366,9 +380,14 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
       color: colors.labelTertiary,
       marginTop: 1,
     },
+    accountRowAvatar: {
+      flexShrink: 0,
+    },
     accountRowText: {
       flex: 1,
       minWidth: 0,
+      flexShrink: 1,
+      justifyContent: 'center',
     },
     profileToggleAlone: {
       alignItems: 'flex-end',
@@ -406,7 +425,7 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
       minWidth: 0,
       paddingVertical: spacing.sm,
       paddingHorizontal: spacing.sm,
-      borderRadius: 10,
+      borderRadius: radii.sm,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.separator,
       backgroundColor: colors.fillSubtle,
@@ -449,7 +468,7 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
       top: 8,
       bottom: 8,
       width: 3,
-      borderRadius: 2,
+      borderRadius: radii.pill,
     },
     navCollapsed: {
       alignItems: 'center',
@@ -489,8 +508,8 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.sm,
-      minHeight: 36,
-      paddingVertical: 7,
+      minHeight: 40,
+      paddingVertical: 9,
       paddingHorizontal: spacing.sm,
       borderRadius: isWeb ? 10 : 8,
       position: 'relative',
@@ -517,7 +536,7 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
       top: 6,
       bottom: 6,
       width: 2,
-      borderRadius: 2,
+      borderRadius: radii.pill,
     },
     itemCollapsed: {
       justifyContent: 'center',
@@ -544,17 +563,56 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
     },
     label: {
       flex: 1,
-      fontSize: 13,
+      fontSize: 14,
       fontWeight: '500',
       color: colors.labelPrimary,
     },
     labelActive: {
       fontWeight: '600',
+      color: colors.labelPrimary,
+    },
+    /** Utility rows (Credits, Settings) sit quieter than the main nav. */
+    labelQuiet: {
+      fontWeight: '400',
+      color: colors.labelSecondary,
+    },
+    topActions: {
+      flexShrink: 0,
+      gap: spacing.sm,
+      marginBottom: spacing.sm,
+    },
+    postButton: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      justifyContent: 'center' as const,
+      gap: spacing.xs,
+      minHeight: 40,
+      borderRadius: radii.sm,
+      backgroundColor: colors.secondary,
+      paddingHorizontal: spacing.sm,
+      ...webPointer(),
+    },
+    postButtonCollapsed: {
+      width: 40,
+      alignSelf: 'center' as const,
+      paddingHorizontal: 0,
+    },
+    postButtonHovered: {
+      opacity: 0.92,
+    },
+    postButtonPressed: {
+      opacity: 0.85,
+    },
+    postButtonLabel: {
+      fontFamily: fontSemibold,
+      fontSize: 14,
+      fontWeight: '600' as const,
+      color: colors.secondaryOnSecondary,
     },
     badge: {
       minWidth: 20,
       height: 20,
-      borderRadius: 10,
+      borderRadius: radii.pill,
       paddingHorizontal: 6,
       alignItems: 'center',
       justifyContent: 'center',
@@ -566,7 +624,7 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
       right: -8,
       minWidth: 16,
       height: 16,
-      borderRadius: 8,
+      borderRadius: radii.pill,
       paddingHorizontal: 4,
     },
     badgeText: {
@@ -649,9 +707,13 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
   }, [isWeb, syncActiveIndicator]);
 
   const profileHref = role === 'worker' ? WORKER_PROFILE : CLINIC_PROFILE;
-  const isProfileActive = pathname.includes('/profile');
+  // Billing lives under /profile/billing. Keep it from also highlighting Settings.
+  const isBillingActive = pathname.includes('/profile/billing');
+  const isProfileActive = pathname.includes('/profile') && !isBillingActive;
   const isAdminActive = pathname.includes('/admin');
-  const showAdminEntry = isWeb && isPlatformAdminEmail(user?.email);
+  // Owner-only: staff cannot buy fill-in credits.
+  const showBillingEntry = role === 'clinic' && isOwner;
+  const showAdminEntry = isPlatformAdminEmail(user?.email);
 
   const clinicGroupName = organization?.name?.trim() || clinicProfile?.clinic_name?.trim() || null;
   const profileName =
@@ -669,6 +731,19 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
         : [clinicProfile?.city, clinicProfile?.province].filter(Boolean).join(', ') ||
           'Dental practice';
   const profileMeta = null;
+
+  // Same guard as the Fill-ins screen: incomplete profiles get setup prompts, not the form.
+  const handlePostFillInPress = () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    guardClinicPosting({
+      isProfileComplete,
+      clinicProfile,
+      locations,
+      isGroup,
+      target: getPostShiftRoute('fill-ins-tab'),
+      onAllowed: (href) => router.push(href),
+    });
+  };
 
   const handleToggleCollapse = () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -892,6 +967,27 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
         </View>
       </View>
 
+      {role === 'clinic' ? (
+        <View style={styles.topActions}>
+          {isGroup && !isCollapsed ? <ClinicLocationScopeSwitcher placement="sidebar" /> : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Post fill-in"
+            onPress={handlePostFillInPress}
+            style={({ pressed, hovered }) => [
+              styles.postButton,
+              isCollapsed && styles.postButtonCollapsed,
+              isWeb && hovered && !pressed && styles.postButtonHovered,
+              pressed && styles.postButtonPressed,
+            ]}
+            {...(isCollapsed && isWeb ? webOnlyStyle({ title: 'Post fill-in' } as ViewStyle) : {})}
+          >
+            <Ionicons name={FILL_IN_ICON.outline} size={18} color={colors.secondaryOnSecondary} />
+            {!isCollapsed ? <Text style={styles.postButtonLabel}>Post fill-in</Text> : null}
+          </Pressable>
+        </View>
+      ) : null}
+
       <View
         ref={navRef}
         style={[styles.nav, isCollapsed && styles.navCollapsed]}
@@ -954,15 +1050,17 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
             ? webOnlyStyle({ title: profileName ?? 'Account' } as ViewStyle)
             : {})}
         >
-          {accountAvatarKind === 'worker' ? (
-            <WorkerProfileAvatar displayName={profileName} photoUri={accountPhotoUri} size={22} />
-          ) : (
-            <ClinicLogoAvatar
-              clinicName={profileName ?? 'Clinic'}
-              logoUri={accountPhotoUri}
-              size={22}
-            />
-          )}
+          <View style={styles.accountRowAvatar}>
+            {accountAvatarKind === 'worker' ? (
+              <WorkerProfileAvatar displayName={profileName} photoUri={accountPhotoUri} size={22} />
+            ) : (
+              <ClinicLogoAvatar
+                clinicName={profileName ?? 'Clinic'}
+                logoUri={accountPhotoUri}
+                size={22}
+              />
+            )}
+          </View>
           {!isCollapsed ? (
             <View style={styles.accountRowText}>
               <Text style={styles.accountRowLabel} numberOfLines={1}>
@@ -1023,6 +1121,57 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
             ) : null}
           </Pressable>
         ) : null}
+        {showBillingEntry ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={isBillingActive ? { selected: true } : {}}
+            accessibilityLabel="Credits"
+            onPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              router.push(CLINIC_PROFILE_BILLING);
+            }}
+            style={({ pressed, hovered }) => [
+              styles.item,
+              isCollapsed && styles.itemCollapsed,
+              !isCollapsed && isBillingActive && styles.itemActive,
+              isWeb &&
+                hovered &&
+                !pressed &&
+                (isCollapsed
+                  ? styles.itemHovered
+                  : isBillingActive
+                    ? styles.itemActiveHovered
+                    : styles.itemHovered),
+              pressed && styles.itemPressed,
+            ]}
+            {...(isCollapsed && isWeb ? webOnlyStyle({ title: 'Credits' } as ViewStyle) : {})}
+          >
+            <View style={styles.iconWrap}>
+              <Ionicons
+                name={isBillingActive ? 'card' : 'card-outline'}
+                size={20}
+                color={
+                  isBillingActive
+                    ? getSidebarNavIconColor(colors, 'primary', true)
+                    : colors.labelTertiary
+                }
+              />
+            </View>
+            {!isCollapsed ? (
+              <Text
+                style={[
+                  styles.label,
+                  isBillingActive ? styles.labelActive : styles.labelQuiet,
+                  labelRevealStyle(isCollapsed),
+                ]}
+                accessibilityElementsHidden={isCollapsed}
+                importantForAccessibility={isCollapsed ? 'no' : 'auto'}
+              >
+                Credits
+              </Text>
+            ) : null}
+          </Pressable>
+        ) : null}
         <Pressable
           accessibilityRole="button"
           accessibilityState={isProfileActive ? { selected: true } : {}}
@@ -1051,14 +1200,18 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
             <Ionicons
               name={isProfileActive ? 'settings' : 'settings-outline'}
               size={20}
-              color={getSidebarNavIconColor(colors, 'primary', isProfileActive)}
+              color={
+                isProfileActive
+                  ? getSidebarNavIconColor(colors, 'primary', true)
+                  : colors.labelTertiary
+              }
             />
           </View>
           {!isCollapsed ? (
             <Text
               style={[
                 styles.label,
-                isProfileActive && styles.labelActive,
+                isProfileActive ? styles.labelActive : styles.labelQuiet,
                 labelRevealStyle(isCollapsed),
               ]}
               accessibilityElementsHidden={isCollapsed}
@@ -1072,30 +1225,32 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
     </>
   );
 
-  const renderEdgeCollapseControl = () => (
-    <View style={styles.sidebarEdgeZone} pointerEvents="box-none">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-        onPress={handleToggleCollapse}
-        style={({ pressed, hovered }) => [
-          styles.sidebarEdgeCollapseButton,
-          showEdgeCollapse
-            ? styles.sidebarEdgeCollapseButtonVisible
-            : styles.sidebarEdgeCollapseButtonHidden,
-          !isWeb && styles.sidebarEdgeCollapseButtonNative,
-          webHover(hovered, pressed, styles.toggleHovered),
-          pressed && styles.togglePressed,
-        ]}
-      >
-        <Feather
-          name={isCollapsed ? 'chevrons-right' : 'chevrons-left'}
-          size={16}
-          color={colors.labelSecondary}
-        />
-      </Pressable>
-    </View>
-  );
+  const renderEdgeCollapseControl = () => {
+    if (!isWeb) return null;
+    return (
+      <View style={styles.sidebarEdgeZone} pointerEvents="box-none">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          onPress={handleToggleCollapse}
+          style={({ pressed, hovered }) => [
+            styles.sidebarEdgeCollapseButton,
+            showEdgeCollapse
+              ? styles.sidebarEdgeCollapseButtonVisible
+              : styles.sidebarEdgeCollapseButtonHidden,
+            webHover(hovered, pressed, styles.toggleHovered),
+            pressed && styles.togglePressed,
+          ]}
+        >
+          <Feather
+            name={isCollapsed ? 'chevrons-right' : 'chevrons-left'}
+            size={16}
+            color={colors.labelSecondary}
+          />
+        </Pressable>
+      </View>
+    );
+  };
 
   const renderSidebarShell = (padding: ViewStyle) => (
     <View

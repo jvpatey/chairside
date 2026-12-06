@@ -20,7 +20,7 @@ import { dashboardSectionGap } from '@/components/dashboard/dashboardLayout';
 import { FormScreen } from '@/components/ui/FormScreen';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { PageLoadingList } from '@/components/ui/PageLoadingState';
-import { StaggeredList } from '@/components/ui/StaggeredList';
+import { CoverageCardGrid } from '@/components/dashboard/CoverageCardGrid';
 import { useClinicProfile } from '@/contexts/ClinicProfileContext';
 import { useClinicListingViewMode } from '@/hooks/useClinicListingViewMode';
 import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
@@ -119,7 +119,7 @@ function HistorySection({
           exiting={LIST_BODY_EXIT}>
           {viewMode === 'cards' ? (
             <View style={styles.cardList}>
-              <StaggeredList>
+              <CoverageCardGrid>
                 {jobs.map((job) => (
                   <RolePostingCard
                     key={job.id}
@@ -145,7 +145,7 @@ function HistorySection({
                     }
                   />
                 ))}
-              </StaggeredList>
+              </CoverageCardGrid>
             </View>
           ) : (
             <ClinicPostingTable columns={columns} showHeader={tableMode}>

@@ -60,6 +60,17 @@ export function getContentMaxWidth(width: number): number | undefined {
   return CONTENT_MAX_WIDTH.phone;
 }
 
+/**
+ * Side inset for public marketing pages (nav, hero, sections, footer).
+ * Scales up on desktop so content isn't pinned to the browser chrome.
+ */
+export function getMarketingPageGutter(width: number): number {
+  if (width >= BREAKPOINTS.xwide) return 72;
+  if (width >= BREAKPOINTS.wide) return 56;
+  if (width >= BREAKPOINTS.regular) return 40;
+  return 24;
+}
+
 /** Shared tablet top inset used by sidebar panel and native Screen. */
 export function getTabletTopPadding(
   safeTop: number,

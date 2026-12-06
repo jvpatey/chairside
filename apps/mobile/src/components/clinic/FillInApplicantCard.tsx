@@ -5,12 +5,19 @@ import {
   type ClinicApplication,
   type FillInCoverRequest,
 } from '@chairside/api';
-import { DELETED_CANDIDATE_STATUS_DESCRIPTION, getRoleTypeLabel, hasClinicWorkerCrmContent } from '@chairside/config';
+import {
+  DELETED_CANDIDATE_STATUS_DESCRIPTION,
+  formatApplicationEducation,
+  formatRoleTypesLabel,
+  getRoleTypeLabel,
+  getSpecialtyLabel,
+  hasClinicWorkerCrmContent,
+  resolveWorkerRoleTypes,
+} from '@chairside/config';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 
 import { ApplicantPostHeader } from '@/components/clinic/ApplicantPostHeader';
 import { ClinicWorkerCrmBadges } from '@/components/clinic/ClinicWorkerCrmSheet';
@@ -21,12 +28,7 @@ import type { HiringCelebrationPayload } from '@/lib/hiringCelebrationCopy';
 import { useApplicationTabBadge } from '@/contexts/ApplicationTabBadgeContext';
 import { useFillInPending } from '@/contexts/FillInPendingContext';
 import { showConfirmActionSheet } from '@/lib/confirmActionSheet';
-import {
-  getClinicApplicationMessagesRoute,
-  getClinicApplicationRoute,
-  type ClinicApplicationReturnTarget,
-  type FillInReturnTarget,
-} from '@/lib/routing';
+import type { ClinicApplicationReturnTarget, FillInReturnTarget } from '@/lib/routing';
 import { formatShiftPostMeta } from '@/lib/shiftPostDisplay';
 import { useTheme, useThemedStyles, type GradientAccent } from '@/theme';
 
@@ -36,10 +38,14 @@ type FillInApplicantCardProps = {
   application: FillInApplicantApplication;
   clinicId: string;
   returnTo?: ClinicApplicationReturnTarget | FillInReturnTarget;
-  hasUnreadMessages?: boolean;
   onUpdated?: () => void;
   onConfirmed?: (payload: HiringCelebrationPayload) => void;
   accent?: GradientAccent;
+  /**
+   * When true, omit shift date/role from the subtitle — the parent already
+   * shows which fill-in this request belongs to (master–detail / per-shift).
+   */
+  shiftScoped?: boolean;
 };
 
 function isPending(application: FillInApplicantApplication): boolean {
@@ -63,17 +69,47 @@ function getShiftMeta(application: FillInApplicantApplication): string {
   return application.post_title;
 }
 
+type ApplicantInfoRow = { key: string; icon: keyof typeof Ionicons.glyphMap; text: string };
+
+/** Quick-read applicant facts — only what the applicant actually provided. */
+function getApplicantInfoRows(application: FillInApplicantApplication): ApplicantInfoRow[] {
+  const rows: ApplicantInfoRow[] = [];
+
+  const roles = formatRoleTypesLabel(resolveWorkerRoleTypes(application));
+  const experience =
+    application.years_of_experience != null
+      ? `${application.years_of_experience} ${
+          application.years_of_experience === 1 ? 'year' : 'years'
+        } experience`
+      : null;
+  const profile = [roles, experience].filter(Boolean).join(' \u00B7 ');
+  if (profile) rows.push({ key: 'profile', icon: 'ribbon-outline', text: profile });
+
+  const location = application.worker_address?.trim();
+  if (location) rows.push({ key: 'location', icon: 'location-outline', text: location });
+
+  const education = formatApplicationEducation(application.education);
+  if (education) rows.push({ key: 'education', icon: 'school-outline', text: education });
+
+  const software = (application.software_used ?? []).join(', ');
+  if (software) rows.push({ key: 'software', icon: 'desktop-outline', text: software });
+
+  const specialties = (application.practice_types ?? []).map(getSpecialtyLabel).join(', ');
+  if (specialties) rows.push({ key: 'specialties', icon: 'medkit-outline', text: specialties });
+
+  return rows;
+}
+
 export function FillInApplicantCard({
   application,
   clinicId,
   returnTo = 'fill-ins-tab',
-  hasUnreadMessages = false,
   onUpdated,
   onConfirmed,
   accent = 'secondary',
+  shiftScoped = false,
 }: FillInApplicantCardProps) {
   const { colors } = useTheme();
-  const brandColor = accent === 'secondary' ? colors.secondary : colors.primary;
   const { refreshPending, isCoverRequestHighlighted, getCoverRequestHighlightLabel } =
     useFillInPending();
   const { markApplicationSeen } = useApplicationTabBadge();
@@ -95,16 +131,7 @@ export function FillInApplicantCard({
     }
   }, [application.id, hasNewCoverRequest, markApplicationSeen]);
 
-  const messagesReturnTo =
-    returnTo === 'fill-ins-tab' ||
-    returnTo === 'postings-fill-ins' ||
-    returnTo === 'dashboard-fill-ins'
-      ? 'messages-tab'
-      : returnTo;
-
-  const openDetail = () => {
-    router.push(getClinicApplicationRoute(application.id, messagesReturnTo));
-  };
+  const infoRows = workerDeleted ? [] : getApplicantInfoRows(application);
 
   const styles = useThemedStyles(({ colors, spacing }) => ({
     card: {
@@ -122,10 +149,22 @@ export function FillInApplicantCard({
       color: colors.labelSecondary,
       paddingLeft: 56,
     },
-    unread: {
-      fontSize: 13,
-      fontWeight: '600',
-      color: brandColor,
+    info: {
+      gap: spacing.xs,
+      paddingLeft: 56,
+    },
+    infoRow: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: spacing.xs + 2,
+    },
+    infoIcon: { marginTop: 2 },
+    infoText: {
+      flex: 1,
+      minWidth: 0,
+      fontSize: 14,
+      lineHeight: 20,
+      color: colors.labelSecondary,
     },
     actions: { gap: spacing.sm },
     row: {
@@ -143,15 +182,6 @@ export function FillInApplicantCard({
       fontSize: 14,
       lineHeight: 20,
       color: colors.labelSecondary,
-    },
-    headerPress: {
-      marginHorizontal: -spacing.xs,
-    },
-    chevronRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'flex-end',
-      gap: spacing.xs,
     },
   }));
 
@@ -223,42 +253,51 @@ export function FillInApplicantCard({
 
   return (
     <View style={styles.card}>
-      <Pressable style={styles.headerPress} onPress={openDetail}>
-        <ApplicantPostHeader
-          displayName={workerName}
-          photoStoragePath={workerDeleted ? null : application.worker_photo_storage_path}
-          title={getRoleTypeLabel(application.post_role_type)}
-          detail={[
-            getShiftMeta(application),
-            hasUnreadMessages ? 'New message' : null,
-            newCoverRequestLabel,
-          ]
-            .filter(Boolean)
-            .join(' ? ')}
-          avatarSize={44}
-          accessory={
-            <View style={{ alignItems: 'flex-end', gap: 8 }}>
-              {showNewBadge ? <ApplicationCardBadge label={newCoverRequestLabel ?? 'New'} /> : null}
-              {showStatusBadge ? (
-                <ClinicApplicationStatusBadge
-                  status={application.status}
-                  postType="shift"
-                  statusClosedBy={application.status_closed_by}
-                  shiftDate={application.shift_date}
-                />
-              ) : null}
-              <View style={styles.chevronRow}>
-                <Ionicons name="chevron-forward" size={18} color={colors.labelTertiary} />
-              </View>
+      <ApplicantPostHeader
+        displayName={workerName}
+        photoStoragePath={workerDeleted ? null : application.worker_photo_storage_path}
+        title={getRoleTypeLabel(application.post_role_type)}
+        detail={
+          shiftScoped
+            ? newCoverRequestLabel || null
+            : [getShiftMeta(application), newCoverRequestLabel].filter(Boolean).join(' \u00B7 ')
+        }
+        avatarSize={44}
+        accessory={
+          <View style={{ alignItems: 'flex-end', gap: 8 }}>
+            {showNewBadge ? <ApplicationCardBadge label={newCoverRequestLabel ?? 'New'} /> : null}
+            {showStatusBadge ? (
+              <ClinicApplicationStatusBadge
+                status={application.status}
+                postType="shift"
+                statusClosedBy={application.status_closed_by}
+                shiftDate={application.shift_date}
+              />
+            ) : null}
+          </View>
+        }
+        footer={
+          hasClinicWorkerCrmContent(crmRecord) ? (
+            <ClinicWorkerCrmBadges record={crmRecord} compact />
+          ) : null
+        }
+      />
+
+      {infoRows.length > 0 ? (
+        <View style={styles.info}>
+          {infoRows.map((row) => (
+            <View key={row.key} style={styles.infoRow}>
+              <Ionicons
+                name={row.icon}
+                size={15}
+                color={colors.labelTertiary}
+                style={styles.infoIcon}
+              />
+              <Text style={styles.infoText}>{row.text}</Text>
             </View>
-          }
-          footer={
-            hasClinicWorkerCrmContent(crmRecord) ? (
-              <ClinicWorkerCrmBadges record={crmRecord} compact />
-            ) : null
-          }
-        />
-      </Pressable>
+          ))}
+        </View>
+      ) : null}
 
       {application.cover_message?.trim() ? (
         <Text style={styles.preview}>{`\u201C${application.cover_message.trim()}\u201D`}</Text>
@@ -266,47 +305,27 @@ export function FillInApplicantCard({
 
       {workerDeleted ? (
         <View style={styles.deletedBanner}>
-          <Text style={styles.deletedText}>
-            {DELETED_CANDIDATE_STATUS_DESCRIPTION}
-          </Text>
+          <Text style={styles.deletedText}>{DELETED_CANDIDATE_STATUS_DESCRIPTION}</Text>
         </View>
       ) : null}
 
       {pending ? (
-        <View style={styles.actions}>
+        <View style={styles.row}>
           <OnboardingButton
+            style={styles.action}
+            label={submittingAction === 'decline' ? 'Declining...' : 'Decline'}
+            variant="destructive"
+            disabled={isSubmitting}
+            onPress={handleDecline}
+          />
+          <OnboardingButton
+            style={styles.action}
             label={submittingAction === 'accept' ? 'Accepting...' : 'Accept'}
             accent={accent}
             disabled={isSubmitting}
             onPress={handleAccept}
           />
-          <View style={styles.row}>
-            <OnboardingButton
-              style={styles.action}
-              label={hasUnreadMessages ? 'Message ? New' : 'Message'}
-              variant="secondary"
-              disabled={isSubmitting}
-              onPress={() =>
-                router.push(getClinicApplicationMessagesRoute(application.id, messagesReturnTo))
-              }
-            />
-            <OnboardingButton
-              style={styles.action}
-              label={submittingAction === 'decline' ? 'Declining...' : 'Decline'}
-              variant="destructive"
-              disabled={isSubmitting}
-              onPress={handleDecline}
-            />
-          </View>
         </View>
-      ) : application.status !== 'rejected' ? (
-        <OnboardingButton
-          label={workerDeleted ? 'View messages' : hasUnreadMessages ? 'Message ? New' : 'Message'}
-          variant="secondary"
-          onPress={() =>
-            router.push(getClinicApplicationMessagesRoute(application.id, messagesReturnTo))
-          }
-        />
       ) : null}
     </View>
   );

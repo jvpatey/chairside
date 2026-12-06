@@ -6,8 +6,15 @@ import {
   pingramPost,
 } from '../_shared/pingram.ts';
 import { capturePosthogEvent } from '../_shared/posthog.ts';
+import {
+  isSmsAllowed,
+  parseSmsAllowlist,
+  SMS_TEST_ALLOWLIST_ENV,
+} from '../_shared/smsAllowlist.ts';
 import { toGsmSafeSms } from '../_shared/sms.ts';
 import {
+  type ClinicReplyOutcome,
+  clinicReplyReply,
   type CoverRequestOutcome,
   type OpenOffer,
   outcomeReply,
@@ -64,6 +71,16 @@ async function releaseEvent(supabase: Supabase, key: string): Promise<void> {
 async function sendReply(input: { to: string; from?: string; message: string }): Promise<void> {
   const apiKey = Deno.env.get('PINGRAM_API_KEY') ?? '';
   const apiBase = Deno.env.get('PINGRAM_API_URL') ?? DEFAULT_PINGRAM_API_URL;
+
+  // Same temporary test allowlist as notify (SMS_TEST_ALLOWLIST).
+  const allowlist = parseSmsAllowlist(Deno.env.get(SMS_TEST_ALLOWLIST_ENV));
+  if (!isSmsAllowed(input.to, allowlist)) {
+    console.log(
+      `[sms-inbound] reply skipped by ${SMS_TEST_ALLOWLIST_ENV} to=${maskPhone(input.to)}`,
+    );
+    return;
+  }
+
   try {
     const trackingId = await pingramPost(apiKey, apiBase, '/sms', {
       type: SMS_REPLY_TYPE,
@@ -92,6 +109,50 @@ async function findWorkersByPhone(
   return (data ?? [])
     .filter((row) => normalizeE164(row.phone as string | null) === phoneE164)
     .map((row) => row.id as string);
+}
+
+/** The clinic whose profile phone matches this sender. Null if none or ambiguous. */
+async function findClinicByPhone(supabase: Supabase, phoneE164: string): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('clinic_profiles')
+    .select('id, phone')
+    .not('phone', 'is', null);
+  if (error) throw error;
+  const matches = (data ?? [])
+    .filter((row) => normalizeE164(row.phone as string | null) === phoneE164)
+    .map((row) => row.id as string);
+  if (matches.length !== 1) {
+    if (matches.length > 1) {
+      console.warn(`[sms-inbound] sender ${maskPhone(phoneE164)} matched ${matches.length} clinics`);
+    }
+    return null;
+  }
+  return matches[0]!;
+}
+
+type ClinicDecisionResult = { outcome: ClinicReplyOutcome; workerName: string | null };
+
+/** Accept/decline a clinic's cover request by text. The RPC enforces the same rules as the link. */
+async function decideClinicReply(
+  supabase: Supabase,
+  clinicId: string,
+  decision: 'accept' | 'decline',
+  code: string | null,
+): Promise<ClinicDecisionResult> {
+  const { data, error } = await supabase.rpc('decide_fill_in_by_reply', {
+    p_clinic_id: clinicId,
+    p_code: code,
+    p_decision: decision,
+  });
+  if (error) {
+    console.error(`[sms-inbound] decide_fill_in_by_reply failed (clinicId=${clinicId})`, error);
+    return { outcome: 'error', workerName: null };
+  }
+  const row = (data ?? {}) as { outcome?: string; worker_name?: string | null };
+  return {
+    outcome: (row.outcome ?? 'unavailable') as ClinicReplyOutcome,
+    workerName: row.worker_name ?? null,
+  };
 }
 
 async function listOpenOffers(supabase: Supabase, workerId: string): Promise<OpenOffer[]> {
@@ -140,6 +201,33 @@ async function handleInboundSms(supabase: Supabase, event: PingramWebhookEvent):
   }
   if (parsed.kind === 'unknown') return reply(SMS_REPLY_COPY.unknown);
   if (!isSmsReplyEnabled()) return reply(SMS_REPLY_COPY.disabled);
+
+  // Clinics first: a clinic phone replying to a cover-request text. A bare or unmatched YES
+  // falls through to the candidate flow, so a phone that is both a clinic and a worker still works.
+  const clinicId = await findClinicByPhone(supabase, sender);
+  if (clinicId) {
+    const decision = parsed.kind === 'yes' ? 'accept' : parsed.kind === 'no' ? 'decline' : null;
+    if (decision) {
+      const code = parsed.code;
+      const result = await decideClinicReply(supabase, clinicId, decision, code);
+      const fallsThrough =
+        parsed.kind === 'yes' && (result.outcome === 'none' || result.outcome === 'code_not_found');
+      if (!fallsThrough) {
+        console.log(
+          `[sms-inbound] clinic reply clinicId=${clinicId} decision=${decision} outcome=${result.outcome}`,
+        );
+        void capturePosthogEvent({
+          distinctId: clinicId,
+          event: 'clinic_sms_reply',
+          properties: { decision, outcome: result.outcome },
+        });
+        return reply(clinicReplyReply(result.outcome, result.workerName));
+      }
+    }
+  }
+
+  // A "NO" that isn't a clinic decline has no candidate meaning.
+  if (parsed.kind === 'no') return reply(SMS_REPLY_COPY.unknown);
 
   const workerIds = await findWorkersByPhone(supabase, sender, { optedInOnly: true });
   if (workerIds.length !== 1) {

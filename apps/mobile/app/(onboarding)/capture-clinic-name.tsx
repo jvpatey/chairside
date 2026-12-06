@@ -1,8 +1,4 @@
-import {
-  getAuthErrorMessage,
-  setClinicAccountType,
-  upsertClinicProfile,
-} from '@chairside/api';
+import { getAuthErrorMessage, setClinicAccountType, upsertClinicProfile } from '@chairside/api';
 import { Redirect, router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Platform } from 'react-native';
@@ -49,9 +45,7 @@ export default function CaptureClinicNameScreen() {
   const { completeOnboarding } = useOnboarding();
   const reducedMotion = useReducedMotion();
   const rawName = clinicProfile?.clinic_name?.trim() ?? '';
-  const [clinicName, setClinicName] = useState(
-    rawName.toLowerCase() === 'clinic' ? '' : rawName,
-  );
+  const [clinicName, setClinicName] = useState(rawName.toLowerCase() === 'clinic' ? '' : rawName);
   const [accountType, setAccountType] = useState<ClinicTypeChoice>(
     clinicProfile?.account_type === 'group' ? 'group' : 'individual',
   );
@@ -59,7 +53,11 @@ export default function CaptureClinicNameScreen() {
   const [formError, setFormError] = useState<string | null>(null);
 
   const styles = useThemedStyles(({ spacing }) => ({
-    form: { gap: spacing.md },
+    // Native: more room under the subtitle, and a wider gap before the name field.
+    form: {
+      gap: Platform.OS === 'web' ? spacing.md : spacing.lg,
+      paddingTop: Platform.OS === 'web' ? 0 : spacing.md,
+    },
   }));
 
   useEffect(() => {
@@ -132,7 +130,8 @@ export default function CaptureClinicNameScreen() {
           disabled={isSubmitting || !clinicName.trim()}
           onPress={() => void handleContinue()}
         />
-      }>
+      }
+    >
       <Animated.View entering={enterFadeUp(AUTH_STAGGER.header, reducedMotion)}>
         <AuthScreenHeader
           title={copy.title}

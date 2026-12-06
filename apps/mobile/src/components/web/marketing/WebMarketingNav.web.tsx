@@ -7,8 +7,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChairsideWordmark } from '@/components/brand/ChairsideWordmark';
 import { OnboardingButton } from '@/components/onboarding/OnboardingButton';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
-import { CONTENT_MAX_WIDTH } from '@/lib/breakpoints';
-import { navigateToWelcome, navigateToWelcomeSection } from '@/lib/publicRoutes';
+import { CONTENT_MAX_WIDTH, getMarketingPageGutter } from '@/lib/breakpoints';
+import { navigateToPricing, navigateToWelcome, navigateToWelcomeSection } from '@/lib/publicRoutes';
 import {
   webHover,
   webPointer,
@@ -25,6 +25,7 @@ type WebMarketingNavProps = {
 
 const WELCOME_NAV_ITEMS = [
   { id: 'how-it-works', label: 'How it works', kind: 'section' as const },
+  { id: 'pricing', label: 'Pricing', kind: 'route' as const },
 ];
 
 function isPricingPath(pathname: string) {
@@ -38,6 +39,7 @@ export function WebMarketingNav({ scrollY, onSectionPress }: WebMarketingNavProp
   const { width, isWide } = useResponsiveLayout();
   const isNarrow = width < 480;
   const showAnchors = width >= 768;
+  const pageGutter = isNarrow ? 16 : getMarketingPageGutter(width);
   const [scrolled, setScrolled] = useState(false);
   const onPricing = isPricingPath(pathname);
   // Same scroll-glass behavior as welcome — no forced condensed state on pricing.
@@ -63,7 +65,7 @@ export function WebMarketingNav({ scrollY, onSectionPress }: WebMarketingNavProp
       zIndex: 100,
       paddingTop: insets.top + (condensed ? 8 : 12),
       paddingBottom: condensed ? 8 : 12,
-      paddingHorizontal: isNarrow ? spacing.md : spacing.lg,
+      paddingHorizontal: pageGutter,
       ...webTransition(['padding', 'background-color', 'box-shadow', 'backdrop-filter']),
       ...(condensed ? webGlassSurface(colors, isDark) : {}),
     },
@@ -176,6 +178,10 @@ export function WebMarketingNav({ scrollY, onSectionPress }: WebMarketingNavProp
                   key={item.id}
                   accessibilityRole="link"
                   onPress={() => {
+                    if (item.kind === 'route') {
+                      navigateToPricing();
+                      return;
+                    }
                     if (onSectionPress) {
                       onSectionPress(item.id);
                       return;

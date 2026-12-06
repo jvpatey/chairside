@@ -7,11 +7,19 @@ import {
 } from '../_shared/pingram.ts';
 import { capturePosthogEvent } from '../_shared/posthog.ts';
 import {
+  isSmsAllowed,
+  parseSmsAllowlist,
+  SMS_TEST_ALLOWLIST_ENV,
+} from '../_shared/smsAllowlist.ts';
+import {
   buildClinicCoverRequestSms,
+  buildClinicFillInCancelledSms,
   buildFillInDecisionSms,
   buildFillInSms,
   buildOutreachSms,
+  formatShiftDetailsForSms,
   formatTime12h,
+  smsSegmentCount,
   toGsmSafeSms,
 } from '../_shared/sms.ts';
 
@@ -59,14 +67,13 @@ const PINGRAM_TYPES = {
   applicationRejected: 'application_rejected',
   applicationHired: 'application_hired',
   fillInPosted: 'fill_in_posted',
+  fillInCancelledByWorker: 'fill_in_cancelled_by_worker',
   jobPosted: 'job_posted',
   jobUpdated: 'job_updated',
   fillInUpdated: 'fill_in_updated',
   savedPostUnavailable: 'saved_post_unavailable',
   messageReceived: 'message_received',
   fillInOutreachSms: 'fill_in_outreach_sms',
-  clinicManagerInvitation: 'clinic_manager_invitation',
-  clinicManagerJoined: 'clinic_manager_joined',
 } as const;
 
 const NOTIFICATION_PREFERENCE_CATEGORIES = {
@@ -214,6 +221,7 @@ function buildFillInAlertCopy(input: {
   shiftDate?: string | null;
   startTime?: string | null;
   endTime?: string | null;
+  hoursTbd?: boolean | null;
   compensation?: string | null;
   isUpdate?: boolean;
   listingUrl?: string | null;
@@ -222,8 +230,11 @@ function buildFillInAlertCopy(input: {
   const dateLabel = input.shiftDate?.trim()
     ? formatShiftDateLabel(input.shiftDate)
     : 'Schedule TBD';
-  const timeRange =
-    input.startTime && input.endTime ? formatShiftTimeRange(input.startTime, input.endTime) : null;
+  const timeRange = input.hoursTbd
+    ? 'Hours to be discussed'
+    : input.startTime && input.endTime
+      ? formatShiftTimeRange(input.startTime, input.endTime)
+      : null;
   const compensation = input.compensation?.trim();
   const compensationSuffix = compensation ? ` Compensation: ${compensation}.` : '';
   const verb = input.isUpdate ? 'updated' : 'posted';
@@ -244,132 +255,57 @@ function normalizeUuid(value: unknown): string | null {
 }
 
 /**
- * Clinic alert recipients: owner always + managers for location.
- * null locationId => all active managers (org-level / unlocated posts).
+ * Clinic alert recipients: the owner login only. Each clinic or group is one
+ * login with no manager roles, so every clinic alert goes to the owner.
  */
 async function listClinicAlertRecipientUserIds(
   supabase: ReturnType<typeof createClient>,
   organizationId: string,
-  locationId: string | null,
 ): Promise<string[]> {
-  const { data: memberships, error } = await supabase
+  const { data: owners, error } = await supabase
     .from('clinic_memberships')
-    .select('id, user_id, role')
+    .select('user_id')
     .eq('organization_id', organizationId)
-    .eq('status', 'active');
+    .eq('status', 'active')
+    .eq('role', 'owner');
 
   if (error) throw error;
 
-  const rows = memberships ?? [];
-  if (rows.length === 0) return [organizationId];
-
-  const recipientIds = new Set<string>();
-  const managers: { id: string; user_id: string }[] = [];
-
-  for (const row of rows) {
-    const userId = row.user_id as string;
-    if (!userId) continue;
-    if (row.role === 'owner') {
-      recipientIds.add(userId);
-    } else if (row.role === 'manager') {
-      managers.push({ id: row.id as string, user_id: userId });
-    }
-  }
-
-  // Owner user id is the org id; include even if membership role missing.
-  recipientIds.add(organizationId);
-
-  if (locationId == null) {
-    for (const manager of managers) {
-      recipientIds.add(manager.user_id);
-    }
-    return [...recipientIds];
-  }
-
-  if (managers.length === 0) return [...recipientIds];
-
-  const managerMembershipIds = managers.map((manager) => manager.id);
-  const { data: assignments, error: assignmentsError } = await supabase
-    .from('clinic_member_location_assignments')
-    .select('membership_id')
-    .eq('location_id', locationId)
-    .in('membership_id', managerMembershipIds);
-
-  if (assignmentsError) throw assignmentsError;
-
-  const assignedMembershipIds = new Set(
-    (assignments ?? []).map((row) => row.membership_id as string),
-  );
-  for (const manager of managers) {
-    if (assignedMembershipIds.has(manager.id)) {
-      recipientIds.add(manager.user_id);
-    }
+  // Owner user id is the org id; include even if the owner membership row is missing.
+  const recipientIds = new Set<string>([organizationId]);
+  for (const row of owners ?? []) {
+    const userId = row.user_id as string | null;
+    if (userId) recipientIds.add(userId);
   }
 
   return [...recipientIds];
 }
 
-async function getPostLocationId(
-  supabase: ReturnType<typeof createClient>,
-  jobPostId: string | null | undefined,
-  shiftPostId: string | null | undefined,
-): Promise<string | null> {
-  if (jobPostId) {
-    const { data: job, error } = await supabase
-      .from('job_posts')
-      .select('location_id')
-      .eq('id', jobPostId)
-      .maybeSingle();
-    if (error) throw error;
-    return (job?.location_id as string | null | undefined) ?? null;
-  }
-
-  if (shiftPostId) {
-    const { data: shift, error } = await supabase
-      .from('shift_posts')
-      .select('location_id')
-      .eq('id', shiftPostId)
-      .maybeSingle();
-    if (error) throw error;
-    return (shift?.location_id as string | null | undefined) ?? null;
-  }
-
-  return null;
-}
-
-async function getApplicationClinicAndLocation(
+async function getApplicationClinicId(
   supabase: ReturnType<typeof createClient>,
   application: Record<string, unknown>,
-): Promise<{ clinicId: string; locationId: string | null } | null> {
+): Promise<string | null> {
   const jobPostId = application.job_post_id as string | null;
   const shiftPostId = application.shift_post_id as string | null;
 
   if (jobPostId) {
     const { data: job, error } = await supabase
       .from('job_posts')
-      .select('clinic_id, location_id')
+      .select('clinic_id')
       .eq('id', jobPostId)
       .maybeSingle();
     if (error) throw error;
-    if (!job?.clinic_id) return null;
-    return {
-      clinicId: job.clinic_id as string,
-      locationId: (job.location_id as string | null | undefined) ?? null,
-    };
+    return (job?.clinic_id as string | null | undefined) ?? null;
   }
 
   if (shiftPostId) {
     const { data: shift, error } = await supabase
       .from('shift_posts')
-      .select('clinic_id, location_id')
+      .select('clinic_id')
       .eq('id', shiftPostId)
       .maybeSingle();
     if (error) throw error;
-    if (!shift?.clinic_id) return null;
-    return {
-      clinicId: shift.clinic_id as string,
-      locationId: (shift.location_id as string | null | undefined) ?? null,
-    };
+    return (shift?.clinic_id as string | null | undefined) ?? null;
   }
 
   return null;
@@ -432,6 +368,17 @@ async function pingramSendSms(
   },
 ): Promise<string | null> {
   const distinctId = input.userId?.trim() || 'sms_anonymous';
+
+  // Temporary test allowlist (SMS_TEST_ALLOWLIST). Skipped texts return normally,
+  // so the idempotency log still records them as handled and they are not retried.
+  const allowlist = parseSmsAllowlist(Deno.env.get(SMS_TEST_ALLOWLIST_ENV));
+  if (!isSmsAllowed(input.phone, allowlist)) {
+    console.log(
+      `[notify] pingram SMS skipped by ${SMS_TEST_ALLOWLIST_ENV} type=${input.type} to=${maskPhone(input.phone)}`,
+    );
+    return null;
+  }
+
   try {
     const trackingId = await pingramPost(apiKey, apiBase, '/sms', {
       type: input.type,
@@ -548,10 +495,20 @@ async function deleteInvalidPushTokens(
   }
 }
 
+/** Temporary kill switch: set the PUSH_DISABLED secret to "true" to stop all Expo push. */
+function isPushDisabled(): boolean {
+  return Deno.env.get('PUSH_DISABLED')?.trim().toLowerCase() === 'true';
+}
+
 async function sendExpoPushToUser(
   supabase: ReturnType<typeof createClient>,
   payload: ExpoPushPayload,
 ): Promise<void> {
+  if (isPushDisabled()) {
+    console.log(`[notify] expo push skipped by PUSH_DISABLED for ${payload.userId}`);
+    return;
+  }
+
   const { data: rows, error } = await supabase
     .from('user_push_tokens')
     .select('expo_push_token')
@@ -794,23 +751,8 @@ async function handleMessageInsert(
 
   let recipientIds: string[];
   if (senderIsWorker) {
-    let locationId: string | null = null;
-    if (conversation.conversation_type === 'application' && conversation.application_id) {
-      const { data: application, error: applicationError } = await supabase
-        .from('applications')
-        .select('job_post_id, shift_post_id')
-        .eq('id', conversation.application_id)
-        .maybeSingle();
-      if (applicationError) throw applicationError;
-      locationId = await getPostLocationId(
-        supabase,
-        application?.job_post_id as string | null | undefined,
-        application?.shift_post_id as string | null | undefined,
-      );
-    }
-    // general / outreach (and missing post location) => null => owner + all managers
     recipientIds = (
-      await listClinicAlertRecipientUserIds(supabase, conversation.clinic_id, locationId)
+      await listClinicAlertRecipientUserIds(supabase, conversation.clinic_id)
     ).filter((userId) => normalizeUuid(userId) !== normalizedSenderId);
   } else {
     recipientIds = [conversation.worker_id];
@@ -931,6 +873,13 @@ async function handleMessageInsert(
   }
 }
 
+function formatNotificationReason(reason: string | null | undefined, max = 140): string | null {
+  const cleaned = reason?.replace(/\s+/g, ' ').trim();
+  if (!cleaned) return null;
+  if (cleaned.length <= max) return cleaned;
+  return `${cleaned.slice(0, max - 1).trimEnd()}…`;
+}
+
 async function sendWorkerStatusNotification(
   supabase: ReturnType<typeof createClient>,
   pingramKey: string,
@@ -940,7 +889,9 @@ async function sendWorkerStatusNotification(
 ) {
   const workerId = application.worker_id as string;
   const applicationId = application.id as string;
-  const isShift = Boolean(application.shift_post_id);
+  const isShift = Boolean(
+    application.shift_post_id || (!application.job_post_id && application.shift_date),
+  );
   const typeMap: Record<string, { pingramType: string; title: string; message: string }> = {
     reviewed: {
       pingramType: PINGRAM_TYPES.applicationReviewed,
@@ -1020,41 +971,6 @@ async function sendWorkerStatusNotification(
   if (!template) return;
 
   let notification = template;
-
-  if (status === 'rejected' && isShift) {
-    const closedBy = application.status_closed_by as string | null;
-    const statusNote = application.status_note as string | null;
-    if (closedBy === 'clinic_deleted') {
-      notification = {
-        pingramType: PINGRAM_TYPES.applicationRejected,
-        title: 'Fill-in removed',
-        message: 'A clinic removed a confirmed fill-in you were scheduled for.',
-      };
-    } else if (closedBy === 'clinic' && statusNote) {
-      notification = {
-        pingramType: PINGRAM_TYPES.applicationRejected,
-        title: 'Fill-in cancelled',
-        message: 'A clinic cancelled your confirmed fill-in.',
-      };
-    }
-
-    const shiftPostId = application.shift_post_id as string | null;
-    if (shiftPostId) {
-      const { data: shift } = await supabase
-        .from('shift_posts')
-        .select('status')
-        .eq('id', shiftPostId)
-        .maybeSingle();
-      if (shift?.status === 'filled') {
-        notification = {
-          pingramType: PINGRAM_TYPES.applicationRejected,
-          title: 'Cover request update',
-          message: 'This fill-in has been covered by another applicant.',
-        };
-      }
-    }
-  }
-
   const idempotencyKey = `${notification.pingramType}:${applicationId}:${status}`;
   const applicationUrl = buildApplicationUrl(applicationId);
   const deepLink = applicationUrl;
@@ -1074,37 +990,70 @@ async function sendWorkerStatusNotification(
         ? normalizeE164((worker.phone as string | null | undefined) ?? null)
         : null;
 
-    let clinicName = 'A clinic';
-    let shiftDate: string | null = null;
-    let startTime: string | null = null;
-    let endTime: string | null = null;
+    let clinicName = ((application.clinic_name as string | null | undefined) ?? '').trim() || 'A clinic';
+    let shiftDate = (application.shift_date as string | null | undefined) ?? null;
+    let startTime = (application.shift_start_time as string | null | undefined) ?? null;
+    let endTime = (application.shift_end_time as string | null | undefined) ?? null;
+    let hoursTbd = false;
+    let shiftStatus: string | null = null;
     const shiftPostId = application.shift_post_id as string | null;
     if (shiftPostId) {
       const { data: shift } = await supabase
         .from('shift_posts')
-        .select('clinic_id, shift_date, start_time, end_time, status')
+        .select('clinic_id, shift_date, start_time, end_time, hours_tbd, status')
         .eq('id', shiftPostId)
         .maybeSingle();
-      shiftDate = (shift?.shift_date as string | null | undefined) ?? null;
-      startTime = (shift?.start_time as string | null | undefined) ?? null;
-      endTime = (shift?.end_time as string | null | undefined) ?? null;
-      const clinicId = shift?.clinic_id as string | null | undefined;
-      if (clinicId) {
-        const { data: clinic } = await supabase
-          .from('clinic_profiles')
-          .select('clinic_name')
-          .eq('id', clinicId)
-          .maybeSingle();
-        clinicName = clinic?.clinic_name?.trim() || 'A clinic';
+      if (shift) {
+        shiftDate = (shift.shift_date as string | null | undefined) ?? shiftDate;
+        startTime = (shift.start_time as string | null | undefined) ?? startTime;
+        endTime = (shift.end_time as string | null | undefined) ?? endTime;
+        hoursTbd = shift.hours_tbd === true;
+        shiftStatus = (shift.status as string | null | undefined) ?? null;
+        const clinicId = shift.clinic_id as string | null | undefined;
+        if (clinicId) {
+          const { data: clinic } = await supabase
+            .from('clinic_profiles')
+            .select('clinic_name')
+            .eq('id', clinicId)
+            .maybeSingle();
+          clinicName = clinic?.clinic_name?.trim() || clinicName;
+        }
       }
     }
 
-    let outcome: 'accepted' | 'declined' | 'filled' = 'declined';
+    const closedBy = application.status_closed_by as string | null;
+    const statusNote = application.status_note as string | null;
+    const reasonText = formatNotificationReason(statusNote);
+    const details = formatShiftDetailsForSms({ shiftDate, startTime, endTime, hoursTbd });
+
+    let outcome: 'accepted' | 'declined' | 'filled' | 'cancelled' | 'removed' = 'declined';
     if (status === 'hired' || status === 'selected') {
       outcome = 'accepted';
-    } else if (notification.title === 'Cover request update' &&
-      notification.message.includes('covered by another')) {
+    } else if (closedBy === 'clinic_deleted') {
+      outcome = 'removed';
+      notification = {
+        pingramType: PINGRAM_TYPES.applicationRejected,
+        title: 'Fill-in removed',
+        message: reasonText
+          ? `${clinicName} removed your confirmed fill-in (${details}). Reason: ${reasonText}`
+          : `${clinicName} removed your confirmed fill-in (${details}).`,
+      };
+    } else if (closedBy === 'clinic') {
+      outcome = 'cancelled';
+      notification = {
+        pingramType: PINGRAM_TYPES.applicationRejected,
+        title: 'Fill-in cancelled',
+        message: reasonText
+          ? `${clinicName} cancelled your confirmed fill-in (${details}). Reason: ${reasonText}`
+          : `${clinicName} cancelled your confirmed fill-in (${details}).`,
+      };
+    } else if (shiftStatus === 'filled') {
       outcome = 'filled';
+      notification = {
+        pingramType: PINGRAM_TYPES.applicationRejected,
+        title: 'Cover request update',
+        message: 'This fill-in has been covered by another applicant.',
+      };
     }
 
     smsMessage = buildFillInDecisionSms({
@@ -1113,7 +1062,9 @@ async function sendWorkerStatusNotification(
       shiftDate,
       startTime,
       endTime,
-      detailsUrl: outcome === 'accepted' || outcome === 'declined' ? applicationUrl : null,
+      hoursTbd,
+      reason: outcome === 'cancelled' || outcome === 'removed' ? statusNote : null,
+      detailsUrl: outcome === 'filled' ? null : applicationUrl,
     });
     includeSms = Boolean(workerPhone && smsMessage);
   }
@@ -1156,12 +1107,11 @@ async function sendClinicApplicationNotification(
   application: Record<string, unknown>,
   template: { pingramType: string; title: string; message: string },
 ) {
-  const resolved = await getApplicationClinicAndLocation(supabase, application);
-  if (!resolved) return;
+  const clinicId = await getApplicationClinicId(supabase, application);
+  if (!clinicId) return;
 
-  const { clinicId, locationId } = resolved;
   const applicationId = application.id as string;
-  const recipientIds = await listClinicAlertRecipientUserIds(supabase, clinicId, locationId);
+  const recipientIds = await listClinicAlertRecipientUserIds(supabase, clinicId);
   if (recipientIds.length === 0) return;
 
   const jobPostId = application.job_post_id as string | null;
@@ -1204,6 +1154,98 @@ async function sendClinicApplicationNotification(
   }
 }
 
+async function sendClinicFillInCancelledNotification(
+  supabase: ReturnType<typeof createClient>,
+  pingramKey: string,
+  pingramBase: string,
+  application: Record<string, unknown>,
+) {
+  const clinicId = await getApplicationClinicId(supabase, application);
+  if (!clinicId) return;
+
+  const recipientIds = await listClinicAlertRecipientUserIds(supabase, clinicId);
+  if (recipientIds.length === 0) return;
+
+  const applicationId = application.id as string;
+  const shiftPostId = application.shift_post_id as string | null;
+  const workerName = (application.worker_display_name as string | null)?.trim() || 'A candidate';
+  const statusNote = application.status_note as string | null;
+  const reasonText = formatNotificationReason(statusNote);
+  const applicationUrl = buildApplicationUrl(applicationId);
+
+  let shiftDate = (application.shift_date as string | null | undefined) ?? null;
+  let startTime = (application.shift_start_time as string | null | undefined) ?? null;
+  let endTime = (application.shift_end_time as string | null | undefined) ?? null;
+  let hoursTbd = false;
+
+  const [{ data: clinic }, shiftResult] = await Promise.all([
+    supabase.from('clinic_profiles').select('phone').eq('id', clinicId).maybeSingle(),
+    shiftPostId
+      ? supabase
+          .from('shift_posts')
+          .select('shift_date, start_time, end_time, hours_tbd')
+          .eq('id', shiftPostId)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+
+  if (shiftResult.data) {
+    shiftDate = (shiftResult.data.shift_date as string | null | undefined) ?? shiftDate;
+    startTime = (shiftResult.data.start_time as string | null | undefined) ?? startTime;
+    endTime = (shiftResult.data.end_time as string | null | undefined) ?? endTime;
+    hoursTbd = shiftResult.data.hours_tbd === true;
+  }
+
+  const details = formatShiftDetailsForSms({ shiftDate, startTime, endTime, hoursTbd });
+  const title = 'Fill-in cancelled';
+  const message = reasonText
+    ? `${workerName} cancelled your confirmed fill-in (${details}). Reason: ${reasonText} The shift has been reopened.`
+    : `${workerName} cancelled your confirmed fill-in (${details}). The shift has been reopened.`;
+
+  const clinicSmsPhone = normalizeE164((clinic?.phone as string | null | undefined) ?? null);
+  const clinicSmsMessage = buildClinicFillInCancelledSms({
+    workerName,
+    shiftDate,
+    startTime,
+    endTime,
+    hoursTbd,
+    reason: statusNote,
+    detailsUrl: applicationUrl,
+  });
+
+  let clinicSmsSent = false;
+  for (const recipientId of recipientIds) {
+    const idempotencyKey = `${PINGRAM_TYPES.fillInCancelledByWorker}:${applicationId}:${recipientId}`;
+    const includePush = await isPushEnabledForUser(
+      supabase,
+      recipientId,
+      NOTIFICATION_PREFERENCE_CATEGORIES.applicationsInterviews,
+    );
+    const sendClinicSms = Boolean(!clinicSmsSent && clinicSmsPhone && clinicSmsMessage);
+
+    await withIdempotentDispatch(
+      supabase,
+      idempotencyKey,
+      'clinic_fill_in_cancelled_by_worker',
+      async () => {
+        await sendUserAlert(supabase, pingramKey, pingramBase, {
+          type: PINGRAM_TYPES.fillInCancelledByWorker,
+          userId: recipientId,
+          phone: sendClinicSms ? clinicSmsPhone : undefined,
+          title,
+          message,
+          deepLink: applicationUrl,
+          secondaryId: idempotencyKey,
+          includePush,
+          includeSms: sendClinicSms,
+          smsMessage: sendClinicSms ? clinicSmsMessage : undefined,
+        });
+      },
+    );
+    if (sendClinicSms) clinicSmsSent = true;
+  }
+}
+
 async function handleApplicationInsert(
   supabase: ReturnType<typeof createClient>,
   pingramKey: string,
@@ -1218,31 +1260,27 @@ async function handleApplicationInsert(
   let postTitle = 'your posting';
   let postType = 'role';
 
-  let locationId: string | null = null;
-
   if (jobPostId) {
     const { data: job } = await supabase
       .from('job_posts')
-      .select('clinic_id, title, location_id')
+      .select('clinic_id, title')
       .eq('id', jobPostId)
       .maybeSingle();
     if (job) {
       clinicId = job.clinic_id;
       postTitle = job.title;
       postType = 'job';
-      locationId = (job.location_id as string | null | undefined) ?? null;
     }
   } else if (shiftPostId) {
     const { data: shift } = await supabase
       .from('shift_posts')
-      .select('clinic_id, shift_date, location_id')
+      .select('clinic_id, shift_date')
       .eq('id', shiftPostId)
       .maybeSingle();
     if (shift) {
       clinicId = shift.clinic_id;
       postTitle = `Fill-in · ${formatISODateLabel(shift.shift_date as string)}`;
       postType = 'fill-in';
-      locationId = (shift.location_id as string | null | undefined) ?? null;
     }
   }
 
@@ -1254,10 +1292,10 @@ async function handleApplicationInsert(
   }
 
   console.log(
-    `[notify] application INSERT: dispatching application_received (applicationId=${applicationId}, clinicId=${clinicId}, jobPostId=${jobPostId}, shiftPostId=${shiftPostId}, locationId=${locationId})`,
+    `[notify] application INSERT: dispatching application_received (applicationId=${applicationId}, clinicId=${clinicId}, jobPostId=${jobPostId}, shiftPostId=${shiftPostId})`,
   );
 
-  const recipientIds = await listClinicAlertRecipientUserIds(supabase, clinicId, locationId);
+  const recipientIds = await listClinicAlertRecipientUserIds(supabase, clinicId);
   if (recipientIds.length === 0) return;
 
   const workerName = (record.worker_display_name as string | null)?.trim() || 'A worker';
@@ -1276,15 +1314,21 @@ async function handleApplicationInsert(
   let clinicSmsMessage: string | null = null;
   let clinicDecisionUrl = applicationUrl;
   if (isShiftRequest && shiftPostId) {
-    const [{ data: clinic }, { data: shift }, decisionToken] = await Promise.all([
+    const [{ data: clinic }, { data: shift }] = await Promise.all([
       supabase.from('clinic_profiles').select('phone').eq('id', clinicId).maybeSingle(),
       supabase
         .from('shift_posts')
-        .select('shift_date, start_time, end_time')
+        .select('shift_date, start_time, end_time, hours_tbd')
         .eq('id', shiftPostId)
         .maybeSingle(),
-      createFillInDecisionToken(supabase, applicationId),
     ]);
+    // The token RPC also writes the reply code, so read the code only after it has run.
+    const decisionToken = await createFillInDecisionToken(supabase, applicationId);
+    const { data: decisionRow } = await supabase
+      .from('fill_in_decision_tokens')
+      .select('reply_code')
+      .eq('application_id', applicationId)
+      .maybeSingle();
     clinicSmsPhone = normalizeE164((clinic?.phone as string | null | undefined) ?? null);
     clinicDecisionUrl = buildApplicationUrl(applicationId, decisionToken);
     clinicSmsMessage = buildClinicCoverRequestSms({
@@ -1292,7 +1336,9 @@ async function handleApplicationInsert(
       shiftDate: (shift?.shift_date as string | null | undefined) ?? null,
       startTime: (shift?.start_time as string | null | undefined) ?? null,
       endTime: (shift?.end_time as string | null | undefined) ?? null,
+      hoursTbd: shift?.hours_tbd === true,
       decisionUrl: clinicDecisionUrl,
+      replyCode: (decisionRow as { reply_code?: string | null } | null)?.reply_code ?? null,
     });
   }
 
@@ -1493,6 +1539,19 @@ async function handleApplicationUpdate(
     return;
   }
 
+  const isShiftRecord = Boolean(
+    record.shift_post_id || (!record.job_post_id && record.shift_date),
+  );
+  if (
+    isShiftRecord &&
+    oldStatus === 'hired' &&
+    newStatus === 'rejected' &&
+    record.status_closed_by === 'worker'
+  ) {
+    await sendClinicFillInCancelledNotification(supabase, pingramKey, pingramBase, record);
+    return;
+  }
+
   if (
     !['reviewed', 'in_progress', 'interview_scheduled', 'selected', 'rejected', 'hired'].includes(
       newStatus,
@@ -1576,6 +1635,7 @@ async function handleShiftPostLive(
   const roleType = record.role_type as string;
   const startTime = record.start_time as string | undefined;
   const endTime = record.end_time as string | undefined;
+  const hoursTbd = record.hours_tbd === true;
   const compensation = record.compensation as string | null | undefined;
   const updatedAt = (record.updated_at as string | undefined) ?? shiftId;
 
@@ -1607,6 +1667,7 @@ async function handleShiftPostLive(
     shiftDate: typeof shiftDate === 'string' ? shiftDate : null,
     startTime,
     endTime,
+    hoursTbd,
     compensation,
     isUpdate: options.isUpdate === true,
     listingUrl,
@@ -1630,6 +1691,17 @@ async function handleShiftPostLive(
   console.log(
     `[notify] fill_in_posted: shift=${shiftId} role=${roleType} recipients=${recipients.length} clinicSmsAllowed=${clinicSmsAllowed} smsEligible=${smsEligibleCount}`,
   );
+
+  // Cost monitoring: estimated billed SMS segments for this post, by role and location.
+  // Pingram bills per segment, so this is the number to watch against the CA$4.99 price.
+  if (clinicSmsAllowed) {
+    const segmentsPerSms = smsSegmentCount(
+      buildFillInSms({ ...fillInCopyInput, replyCode: null }),
+    );
+    console.log(
+      `[notify] fill_in_sms_cost shift=${shiftId} role=${roleType} location="${locationLabel}" eligible=${smsEligibleCount} segmentsPerSms=${segmentsPerSms} estimatedSegments=${smsEligibleCount * segmentsPerSms}`,
+    );
+  }
 
   const pushPreferences = await loadPushPreferenceMap(
     supabase,
@@ -1815,12 +1887,14 @@ function becameLive(
   return oldStatus !== 'live';
 }
 
+// Edits to these fields re-alert the pool (push + SMS). Pay-only edits (compensation) do not,
+// so a pay tweak never re-texts every matching worker (each re-text costs an SMS segment).
 const FILL_IN_NOTIFY_FIELDS = [
   'role_type',
   'shift_date',
   'start_time',
   'end_time',
-  'compensation',
+  'hours_tbd',
 ] as const;
 
 const JOB_NOTIFY_FIELDS = [
@@ -2053,8 +2127,11 @@ async function handleSavedShiftPostUpdate(
     : PINGRAM_TYPES.fillInUpdated;
 
   const dateLabel = formatShiftDateLabel(shiftDate);
-  const timeRange =
-    startTime && endTime ? formatShiftTimeRange(startTime, endTime) : null;
+  const timeRange = record.hours_tbd === true
+    ? 'Hours to be discussed'
+    : startTime && endTime
+      ? formatShiftTimeRange(startTime, endTime)
+      : null;
   const detailParts = [dateLabel, timeRange].filter(Boolean).join(', ');
 
   const notifTitle = unavailable
@@ -2114,6 +2191,17 @@ function shouldNotifyFillInShift(
   const status = record.status as string;
   if (status !== 'live') return false;
 
+  const isSourced = record.is_sourced === true;
+  // Past-dated live posts belong in History — don't text the pool for them.
+  // Sourced ads may omit shift_date (schedule TBD) and still alert with a Details link.
+  const shiftDate = typeof record.shift_date === 'string' ? record.shift_date.slice(0, 10) : '';
+  if (!shiftDate) {
+    if (!isSourced) return false;
+  } else {
+    const todayUtc = new Date().toISOString().slice(0, 10);
+    if (shiftDate < todayUtc) return false;
+  }
+
   if (becameLive(record, oldRecord)) return true;
 
   if (eventType !== 'UPDATE' || !oldRecord) return false;
@@ -2122,254 +2210,6 @@ function shouldNotifyFillInShift(
   if (oldStatus !== 'live') return false;
 
   return fillInNotificationFieldsChanged(record, oldRecord);
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-async function pingramSendEmail(
-  apiKey: string,
-  apiBase: string,
-  body: {
-    type: string;
-    to: string;
-    subject: string;
-    html: string;
-    fromName: string;
-    fromAddress: string;
-  },
-): Promise<void> {
-  const trackingId = await pingramPost(apiKey, apiBase, '/email', body);
-  console.log(`[notify] pingram email accepted type=${body.type} trackingId=${trackingId ?? 'none'}`);
-}
-
-function buildClinicManagerInvitationEmailHtml(input: {
-  organizationName: string;
-  inviterName: string;
-  inviteeName: string | null;
-  locationNames: string[];
-  acceptUrl: string;
-  expiresAt: string;
-}): string {
-  const greeting = input.inviteeName?.trim()
-    ? `Hi ${escapeHtml(input.inviteeName.trim())},`
-    : 'Hi,';
-  const locations =
-    input.locationNames.length > 0
-      ? input.locationNames.map((name) => escapeHtml(name)).join(', ')
-      : 'Assigned locations will be confirmed when you join.';
-  const expiresLabel = new Date(input.expiresAt).toLocaleString('en-CA', {
-    timeZone: 'America/Halifax',
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
-
-  return `
-    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-      <h2 style="color: #1a6fd4;">You're invited to manage a clinic on Chairside</h2>
-      <p style="line-height: 1.6; color: #374151;">${greeting}</p>
-      <p style="line-height: 1.6; color: #374151;">
-        <strong>${escapeHtml(input.inviterName)}</strong> invited you to join
-        <strong>${escapeHtml(input.organizationName)}</strong> as a manager.
-      </p>
-      <div style="background-color: #f4f8fc; padding: 20px; border-radius: 8px; margin: 20px 0;">
-        <p style="margin: 0 0 8px; color: #374151;"><strong>Locations:</strong> ${locations}</p>
-        <p style="margin: 0; color: #6b7280; font-size: 14px;">Expires: ${escapeHtml(expiresLabel)}</p>
-      </div>
-      <p style="margin: 28px 0;">
-        <a href="${escapeHtml(input.acceptUrl)}"
-           style="background-color: #1a6fd4; color: #ffffff; padding: 12px 20px; border-radius: 8px; text-decoration: none; display: inline-block; font-weight: 600;">
-          Accept invitation
-        </a>
-      </p>
-      <p style="line-height: 1.6; color: #6b7280; font-size: 14px;">
-        Use the same email address this invitation was sent to when you sign in or create your account.
-        If the button does not work, open this link:<br />
-        <a href="${escapeHtml(input.acceptUrl)}" style="color: #1a6fd4;">${escapeHtml(input.acceptUrl)}</a>
-      </p>
-    </div>
-  `.trim();
-}
-
-async function handleClinicInvitationInsert(
-  supabase: ReturnType<typeof createClient>,
-  pingramKey: string,
-  pingramBase: string,
-  record: Record<string, unknown>,
-): Promise<void> {
-  const invitationId = typeof record.id === 'string' ? record.id : null;
-  const email = typeof record.email === 'string' ? record.email.trim().toLowerCase() : '';
-  const token = typeof record.token === 'string' ? record.token : '';
-  const status = typeof record.status === 'string' ? record.status : '';
-  const organizationId =
-    typeof record.organization_id === 'string' ? record.organization_id : null;
-  const expiresAt = typeof record.expires_at === 'string' ? record.expires_at : '';
-  const displayName =
-    typeof record.display_name === 'string' ? record.display_name : null;
-  const locationIds = Array.isArray(record.location_ids)
-    ? record.location_ids.filter((id): id is string => typeof id === 'string')
-    : [];
-  const invitedByUserId =
-    typeof record.invited_by_user_id === 'string' ? record.invited_by_user_id : null;
-
-  if (!invitationId || !email || !token || !organizationId || status !== 'pending') {
-    console.log('[notify] clinic_invitations insert skipped (incomplete or not pending)');
-    return;
-  }
-
-  const acceptUrl = `${getPublicWebBaseUrl()}/accept-invite?token=${encodeURIComponent(token)}`;
-
-  const [{ data: org }, { data: clinicProfile }, { data: inviterProfile }, locationsResult] =
-    await Promise.all([
-      supabase.from('clinic_organizations').select('name').eq('id', organizationId).maybeSingle(),
-      supabase
-        .from('clinic_profiles')
-        .select('clinic_name, contact_name')
-        .eq('id', organizationId)
-        .maybeSingle(),
-      invitedByUserId
-        ? supabase.from('profiles').select('display_name').eq('id', invitedByUserId).maybeSingle()
-        : Promise.resolve({ data: null }),
-      locationIds.length > 0
-        ? supabase
-            .from('clinic_locations')
-            .select('name')
-            .eq('organization_id', organizationId)
-            .eq('is_active', true)
-            .in('id', locationIds)
-            .order('name', { ascending: true })
-        : supabase
-            .from('clinic_locations')
-            .select('name')
-            .eq('organization_id', organizationId)
-            .eq('is_active', true)
-            .order('name', { ascending: true }),
-    ]);
-
-  const organizationName =
-    (typeof org?.name === 'string' && org.name.trim()) ||
-    (typeof clinicProfile?.clinic_name === 'string' && clinicProfile.clinic_name.trim()) ||
-    'Clinic group';
-  const inviterName =
-    (typeof inviterProfile?.display_name === 'string' && inviterProfile.display_name.trim()) ||
-    (typeof clinicProfile?.contact_name === 'string' && clinicProfile.contact_name.trim()) ||
-    (typeof clinicProfile?.clinic_name === 'string' && clinicProfile.clinic_name.trim()) ||
-    'Clinic owner';
-  const locationNames = (locationsResult.data ?? [])
-    .map((row) => (typeof row.name === 'string' ? row.name.trim() : ''))
-    .filter(Boolean);
-
-  const senderEmail = Deno.env.get('INVITE_SENDER_EMAIL')
-    ?? Deno.env.get('SUPPORT_SENDER_EMAIL')
-    ?? 'noreply@pingram.io';
-  const senderName = Deno.env.get('INVITE_SENDER_NAME')
-    ?? Deno.env.get('SUPPORT_SENDER_NAME')
-    ?? 'Chairside';
-
-  const idempotencyKey = `${PINGRAM_TYPES.clinicManagerInvitation}:${invitationId}`;
-  await withIdempotentDispatch(supabase, idempotencyKey, 'clinic_manager_invitation', async () => {
-    await pingramSendEmail(pingramKey, pingramBase, {
-      type: PINGRAM_TYPES.clinicManagerInvitation,
-      to: email,
-      subject: `${inviterName} invited you to manage ${organizationName} on Chairside`,
-      html: buildClinicManagerInvitationEmailHtml({
-        organizationName,
-        inviterName,
-        inviteeName: displayName,
-        locationNames,
-        acceptUrl,
-        expiresAt,
-      }),
-      fromName: senderName,
-      fromAddress: senderEmail,
-    });
-  });
-}
-
-async function handleClinicInvitationAccepted(
-  supabase: ReturnType<typeof createClient>,
-  pingramKey: string,
-  pingramBase: string,
-  record: Record<string, unknown>,
-  oldRecord: Record<string, unknown> | null,
-): Promise<void> {
-  const invitationId = typeof record.id === 'string' ? record.id : null;
-  const organizationId =
-    typeof record.organization_id === 'string' ? record.organization_id : null;
-  const status = typeof record.status === 'string' ? record.status : '';
-  const oldStatus = typeof oldRecord?.status === 'string' ? oldRecord.status : '';
-  const acceptedByUserId =
-    typeof record.accepted_by_user_id === 'string' ? record.accepted_by_user_id : null;
-  const invitedByUserId =
-    typeof record.invited_by_user_id === 'string' ? record.invited_by_user_id : null;
-  const email = typeof record.email === 'string' ? record.email.trim() : '';
-  const displayName =
-    typeof record.display_name === 'string' ? record.display_name.trim() : '';
-
-  if (!invitationId || !organizationId || status !== 'accepted' || oldStatus === 'accepted') {
-    return;
-  }
-
-  const managerLabel =
-    displayName || (email.includes('@') ? email.split('@')[0]! : email) || 'A manager';
-
-  const [{ data: org }, { data: owners }, { data: accepter }] = await Promise.all([
-    supabase.from('clinic_organizations').select('name').eq('id', organizationId).maybeSingle(),
-    supabase
-      .from('clinic_memberships')
-      .select('user_id')
-      .eq('organization_id', organizationId)
-      .eq('role', 'owner')
-      .eq('status', 'active'),
-    acceptedByUserId
-      ? supabase.from('profiles').select('display_name').eq('id', acceptedByUserId).maybeSingle()
-      : Promise.resolve({ data: null }),
-  ]);
-
-  const organizationName =
-    (typeof org?.name === 'string' && org.name.trim()) || 'your clinic group';
-  const accepterName =
-    (typeof accepter?.display_name === 'string' && accepter.display_name.trim()) || managerLabel;
-
-  const recipientIds = new Set<string>();
-  for (const row of owners ?? []) {
-    if (typeof row.user_id === 'string' && row.user_id) {
-      recipientIds.add(row.user_id);
-    }
-  }
-  if (invitedByUserId) recipientIds.add(invitedByUserId);
-  // Don't notify the person who just joined.
-  if (acceptedByUserId) recipientIds.delete(acceptedByUserId);
-
-  if (recipientIds.size === 0) {
-    console.log('[notify] clinic_manager_joined skipped (no owner recipients)');
-    return;
-  }
-
-  const title = `${accepterName} joined your team`;
-  const message = `${accepterName} accepted their invite to manage ${organizationName}.`;
-  const deepLink = 'chairside:///(clinic-tabs)/profile/team';
-
-  for (const userId of recipientIds) {
-    const idempotencyKey = `${PINGRAM_TYPES.clinicManagerJoined}:${invitationId}:${userId}`;
-    await withIdempotentDispatch(supabase, idempotencyKey, 'clinic_manager_joined', async () => {
-      await sendUserAlert(supabase, pingramKey, pingramBase, {
-        type: PINGRAM_TYPES.clinicManagerJoined,
-        userId,
-        title,
-        message,
-        deepLink,
-        secondaryId: idempotencyKey,
-        includePush: true,
-      });
-    });
-  }
 }
 
 Deno.serve(async (req) => {
@@ -2478,18 +2318,6 @@ Deno.serve(async (req) => {
       );
     } else if (payload.table === 'messages' && payload.type === 'INSERT') {
       await handleMessageInsert(supabase, pingramKey, pingramBase, payload.record);
-    } else if (payload.table === 'clinic_invitations' && payload.type === 'INSERT') {
-      console.log('[notify] clinic_invitations INSERT received');
-      await handleClinicInvitationInsert(supabase, pingramKey, pingramBase, payload.record);
-    } else if (payload.table === 'clinic_invitations' && payload.type === 'UPDATE') {
-      console.log('[notify] clinic_invitations UPDATE received');
-      await handleClinicInvitationAccepted(
-        supabase,
-        pingramKey,
-        pingramBase,
-        payload.record,
-        payload.old_record,
-      );
     }
 
     return jsonResponse({ ok: true });

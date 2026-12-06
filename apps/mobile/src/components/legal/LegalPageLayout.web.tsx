@@ -12,7 +12,7 @@ import { WebPublicHeroAtmosphere } from '@/components/web/marketing/WebPublicHer
 import type { LegalPageContent } from '@/content/legal/types';
 import { LEGAL_LAST_UPDATED, PUBLIC_LEGAL_PATHS } from '@/constants/legal';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
-import { CONTENT_MAX_WIDTH } from '@/lib/breakpoints';
+import { CONTENT_MAX_WIDTH, getMarketingPageGutter } from '@/lib/breakpoints';
 import { webScrollbarStyles } from '@/lib/webScrollbarStyles';
 import { radii } from '@/theme/tokens';
 import { useTheme, useThemedStyles } from '@/theme';
@@ -113,7 +113,8 @@ export function LegalPageLayout({
 }: LegalPageLayoutProps) {
   const insets = useSafeAreaInsets();
   const { isDark } = useTheme();
-  const { isWide } = useResponsiveLayout();
+  const { isWide, width } = useResponsiveLayout();
+  const pageGutter = getMarketingPageGutter(width);
   const scrollRef = useRef<ScrollView>(null);
   const contentRef = useRef<ViewType>(null);
   const sectionRefs = useRef<Record<string, ViewType | null>>({});
@@ -143,7 +144,7 @@ export function LegalPageLayout({
       overflow: 'visible' as const,
       paddingTop: insets.top + 96,
       paddingBottom: spacing.lg,
-      paddingHorizontal: spacing.lg,
+      paddingHorizontal: pageGutter,
     },
     heroInner: {
       maxWidth: CONTENT_MAX_WIDTH.xwide,
@@ -181,7 +182,7 @@ export function LegalPageLayout({
       maxWidth: CONTENT_MAX_WIDTH.xwide,
       width: '100%' as const,
       alignSelf: 'center' as const,
-      paddingHorizontal: spacing.lg,
+      paddingHorizontal: pageGutter,
       paddingBottom: spacing.xl,
       gap: spacing.xl,
     },

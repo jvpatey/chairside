@@ -3,8 +3,12 @@ import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 
+import { tonePalette } from '@/components/worker/TextAlertsStatusBadge';
 import { useWorkerProfile } from '@/contexts/WorkerProfileContext';
-import { getFillInSmsStatus } from '@/lib/fillInAvailabilitySummary';
+import {
+  getFillInSmsBadgePresentation,
+  getFillInSmsStatus,
+} from '@/lib/fillInAvailabilitySummary';
 import { getWorkerFillInAvailabilityRoute } from '@/lib/routing';
 import {
   webHover,
@@ -15,9 +19,12 @@ import { fontSemibold, useTheme, useThemedStyles } from '@/theme';
 
 /** Compact hub chrome — SMS / outreach status only. */
 export function FillInAvailabilityStatusRow() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { workerProfile } = useWorkerProfile();
   const { smsActive, smsNeedsPhone, fillInsOn } = getFillInSmsStatus(workerProfile);
+  // Icon follows the same status palette as the text alerts badge.
+  const tone = getFillInSmsBadgePresentation(workerProfile)?.tone ?? null;
+  const palette = tone ? tonePalette(tone, colors, isDark) : null;
 
   const label = !fillInsOn
     ? 'Turn on text alerts'
@@ -46,7 +53,7 @@ export function FillInAvailabilityStatusRow() {
       borderRadius: 8,
       alignItems: 'center' as const,
       justifyContent: 'center' as const,
-      backgroundColor: fillInsOn ? colors.primarySubtle : colors.fillSubtle,
+      backgroundColor: colors.fillSubtle,
       flexShrink: 0,
     },
     label: {
@@ -73,11 +80,11 @@ export function FillInAvailabilityStatusRow() {
         webHover(hovered, pressed, webListRowHoverStyles(colors)),
         pressed && { opacity: 0.88 },
       ]}>
-      <View style={styles.iconWrap}>
+      <View style={[styles.iconWrap, palette && { backgroundColor: palette.backgroundColor }]}>
         <Ionicons
           name={smsActive ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline'}
           size={15}
-          color={fillInsOn ? colors.primary : colors.labelSecondary}
+          color={palette ? palette.color : colors.labelSecondary}
         />
       </View>
       <Text style={styles.label} numberOfLines={1}>

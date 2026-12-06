@@ -2,12 +2,7 @@ import {
   getShiftPostApplicationCount,
   getShiftPostListingViewCountsMap,
   getShiftPostPendingApplicationCountsMap,
-  getUnreadConversationMap,
-  listFillInCoverRequests,
   listShiftPosts,
-  listUpcomingConfirmedFillIns,
-  type ConfirmedFillInSummary,
-  type FillInCoverRequest,
   type ShiftPost,
 } from '@chairside/api';
 import type { Href } from 'expo-router';
@@ -16,42 +11,47 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   LayoutAnimation,
   Platform,
-  StyleSheet,
+  ScrollView,
   UIManager,
   View,
-  type ViewStyle,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
 import { ClinicLocationScopeSwitcher } from '@/components/clinic/ClinicLocationScopeSwitcher';
-import { FillInApplicantCard } from '@/components/clinic/FillInApplicantCard';
+import {
+  ClinicNearbyToggle,
+  type ClinicListingScope,
+} from '@/components/clinic/ClinicNearbyToggle';
+import { ClinicNearbyListings } from '@/components/clinic/ClinicNearbyListings';
+import { FillInCoveragePanel } from '@/components/clinic/FillInCoveragePanel';
 import { ListSearchFilterRow } from '@/components/ui/ListSearchFilterRow';
 import { FillInPostingCard } from '@/components/clinic/FillInPostingCard';
-import { ConfirmedFillInCard } from '@/components/clinic/ConfirmedFillInCard';
-import { PlanUpgradeCallout } from '@/components/billing/PlanUpgradeCallout';
+import { FillInBalanceCard } from '@/components/clinic/FillInBalanceCard';
 import { ShiftPostingFilters } from '@/components/clinic/PostingFilters';
 import { HiringCelebrationModal } from '@/components/celebration/HiringCelebrationModal';
+import { OnboardingButton } from '@/components/onboarding/OnboardingButton';
 import { DashboardErrorBanner } from '@/components/dashboard/DashboardErrorBanner';
 import { DashboardQuickActionsRow } from '@/components/dashboard/DashboardQuickActionsRow';
 import { DashboardSectionHeader } from '@/components/dashboard/DashboardSectionHeader';
-import { AnimateHeight } from '@/components/ui/AnimateHeight';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { FadeSwap } from '@/components/ui/FadeSwap';
 import { FormSuccessBanner } from '@/components/ui/FormSuccessBanner';
 import { PageLoadingList } from '@/components/ui/PageLoadingState';
 import { FileTabWell } from '@/components/dashboard/FileTabWell';
-import { ResponsiveColumns } from '@/components/ui/ResponsiveLayout';
+import { MasterDetailLayout } from '@/components/ui/MasterDetailLayout';
 import { StaggeredList } from '@/components/ui/StaggeredList';
 import { Screen } from '@/components/ui/Screen';
-import { useAuth } from '@/contexts/AuthContext';
 import { useClinicProfile } from '@/contexts/ClinicProfileContext';
 import { useFillInPending } from '@/contexts/FillInPendingContext';
 import { useClinicActingContext } from '@/hooks/useClinicActingContext';
+import { useClinicApplicationRealtime } from '@/hooks/useApplicationRealtime';
+import { useClinicNearbyListings } from '@/hooks/useClinicNearbyListings';
 import { useClinicUpgradePrompt } from '@/hooks/useClinicUpgradePrompt';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { useHiringCelebration } from '@/hooks/useHiringCelebration';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
+import { useRefreshOnForeground } from '@/hooks/useRefreshOnForeground';
 import {
   countActiveFillIns,
   filterShiftPostsForFillInsListMode,
@@ -69,20 +69,19 @@ import {
   type ShiftDateFilter,
   type ShiftStatusFilter,
 } from '@/lib/postingFilters';
+import { hasActiveListSearch, matchesShiftPostSearch } from '@/lib/clinicListSearch';
 import {
-  hasActiveListSearch,
-  matchesClinicApplicationSearch,
-  matchesConfirmedFillInSearch,
-  matchesShiftPostSearch,
-} from '@/lib/clinicListSearch';
-import { getPostShiftRoute } from '@/lib/routing';
+  getClinicShiftApplicantsRoute,
+  getPostShiftRoute,
+} from '@/lib/routing';
 import {
-  getClinicPostingLimitReachedMessage,
-  getClinicPostingLimitTitle,
-  isFillInPostingLimitReached,
-} from '@/lib/clinicPlanPresentation';
-import { webOnlyStyle } from '@/lib/webPressableStyles';
-import { useThemedStyles, useTheme } from '@/theme';
+  fillInBalanceDismissKey,
+  useDismissedFillInBalanceAlert,
+} from '@/hooks/useDismissedFillInBalanceAlert';
+import { useFillInPostingState } from '@/hooks/useFillInPostingState';
+import { fillInNeedsPurchase, resolveFillInGate } from '@/lib/fillInPostingState';
+import { IS_WEB } from '@/lib/webPressableStyles';
+import { useThemedStyles } from '@/theme';
 
 function sectionTitleWithCount(title: string, count: number) {
   return count > 0 ? `${title} (${count})` : title;
@@ -110,34 +109,58 @@ function animateFillInsColumnLayout() {
 const LIST_BODY_ENTER = FadeIn.duration(220);
 const LIST_BODY_EXIT = FadeOut.duration(140);
 
+const SCREEN_SUBTITLE =
+  'Dental professionals are texted when you post — you’ll get a text when someone requests.';
+/** Phone layout hides the search/filter row until the list is long enough to need it. */
+const MIN_FILL_INS_FOR_SEARCH = 5;
+
 export default function ClinicFillInsScreen() {
-  const { colors } = useTheme();
   const { isWide } = useResponsiveLayout();
-  const { user } = useAuth();
-  const { clinicId, scopedLocationIds, isGroup, isOwner, accessibleLocations } =
+  // Phone/narrow layout: trim the stack above the list so live fill-ins show first.
+  const compact = !isWide;
+  // List+detail split is web-only — matches Applications (iPad sidebar is too cramped).
+  const useSplit = IS_WEB && isWide;
+  const { clinicId, scopedLocationIds, isGroup, accessibleLocations, isOwner, locationScope } =
     useClinicActingContext();
-  const params = useLocalSearchParams<{ mode?: string; date?: string; posted?: string }>();
-  const { clinicProfile, isProfileComplete, locations, membership } = useClinicProfile();
+  const params = useLocalSearchParams<{
+    mode?: string;
+    date?: string;
+    posted?: string;
+    list?: string;
+    shiftId?: string;
+  }>();
+  const { clinicProfile, isProfileComplete, locations } = useClinicProfile();
   const { refreshPending } = useFillInPending();
-  const { billing, isBillingReady, refreshBilling, upgradePrompt, showPublishUpgrade } =
-    useClinicUpgradePrompt();
-  const [coverRequests, setCoverRequests] = useState<FillInCoverRequest[]>([]);
+  const {
+    refreshBilling,
+    upgradePrompt,
+    buyFillInCredit,
+    fillInCreditPackage,
+    isPurchasingFillIn,
+  } = useClinicUpgradePrompt();
+  // Per-post pricing: group accounts gate on the selected location; "all locations" is gated on post.
+  const fillInGate = resolveFillInGate(isGroup, locationScope, accessibleLocations);
+  const { state: fillInState, refresh: refreshFillInState } = useFillInPostingState(
+    fillInGate.locationId,
+    fillInGate.enabled,
+  );
+  const [listScope, setListScope] = useState<ClinicListingScope>('mine');
+  const nearby = useClinicNearbyListings('fill-ins', listScope === 'nearby');
+  const reloadNearby = nearby.reload;
   const [shifts, setShifts] = useState<ShiftPost[]>([]);
   const [pendingCounts, setPendingCounts] = useState<Record<string, number>>({});
   const [applicationCounts, setApplicationCounts] = useState<Record<string, number>>({});
   const [viewCounts, setViewCounts] = useState<Record<string, number>>({});
-  const [confirmedRows, setConfirmedRows] = useState<ConfirmedFillInSummary[]>([]);
   const [expandedShiftId, setExpandedShiftId] = useState<string | null>(null);
-  const [expandedConfirmedId, setExpandedConfirmedId] = useState<string | null>(null);
+  const [selectedShiftId, setSelectedShiftId] = useState<string | null>(
+    typeof params.shiftId === 'string' ? params.shiftId : null,
+  );
   const [fillInsListMode, setFillInsListMode] = useState<FillInsListMode>('active');
-  const [coveragePanelMode, setCoveragePanelMode] = useState<'requests' | 'confirmed'>('requests');
   const [shiftStatusFilter, setShiftStatusFilter] = useState<ShiftStatusFilter>('open');
   const [shiftRoleTypeFilter, setShiftRoleTypeFilter] = useState<RoleTypeFilter>('all');
   const [shiftDateFilter, setShiftDateFilter] = useState<ShiftDateFilter>('all');
   const [shiftSort, setShiftSort] = useState<ClinicFillInSort>(DEFAULT_CLINIC_FILL_IN_SORT);
-  const [coverSearchQuery, setCoverSearchQuery] = useState('');
   const [shiftSearchQuery, setShiftSearchQuery] = useState('');
-  const [unreadMap, setUnreadMap] = useState<Record<string, boolean>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [postedNotice, setPostedNotice] = useState(
@@ -147,123 +170,114 @@ export default function ClinicFillInsScreen() {
   const { celebrationVisible, celebrationPayload, showCelebration, closeCelebration } =
     useHiringCelebration();
 
-  const styles = useThemedStyles(({ colors, spacing, radii, elevation }) => ({
+  const styles = useThemedStyles(({ spacing }) => ({
     wrap: { gap: spacing.xl },
     list: { gap: spacing.md },
-    section: { gap: spacing.sm },
-    sectionBody: { gap: spacing.lg },
-    desktopFillInsColumn: {
-      gap: spacing.sm,
-      flex: 1,
-      minWidth: 0,
-    },
-    desktopFillInsColumnWide: {
-      alignSelf: 'stretch' as const,
-      flex: 1,
-      ...webOnlyStyle({
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100%',
-      } as ViewStyle),
-    },
-    columnPanel: {
-      backgroundColor: colors.surface,
-      borderRadius: radii.lg,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.separator,
-      padding: spacing.lg,
+    content: {
       gap: spacing.md,
-      ...elevation('subtle'),
+      flex: useSplit ? 1 : undefined,
+      minHeight: useSplit ? 0 : undefined,
     },
-    columnPanelWide: {
+    splitContent: {
+      // Match chrome gap so the credits banner has equal space above and below.
+      gap: spacing.md,
       flex: 1,
-      minHeight: 360,
-      ...webOnlyStyle({
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100%',
-      } as ViewStyle),
+      minHeight: 0,
     },
-    sectionWide: {
-      flex: 1,
-      ...webOnlyStyle({
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100%',
-        minHeight: 0,
-      } as ViewStyle),
-    },
-    columnPanelBody: {
+    // Toggle + credits stay above the list/split; never shrink into the panes.
+    chrome: {
+      flexShrink: 0,
       gap: spacing.md,
     },
-    columnPanelBodyWide: {
+    splitChromePad: {
+      paddingHorizontal: spacing.lg,
+    },
+    splitBody: {
       flex: 1,
-      minHeight: 200,
+      minHeight: 0,
+    },
+    // Matches MasterDetailLayout rounded-pane horizontal inset so nearby doesn't reflow chrome.
+    nearbySplitPane: {
+      flex: 1,
+      minHeight: 0,
+      paddingHorizontal: spacing.lg,
+      paddingBottom: spacing.md,
+    },
+    nearbySplitScroll: {
+      flexGrow: 1,
+      paddingBottom: spacing.lg,
+    },
+    masterPane: {
+      gap: spacing.md,
+      flex: 1,
+      minHeight: 0,
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.md,
+      paddingBottom: spacing.lg,
+    },
+    detailEmpty: {
+      flex: 1,
+      minHeight: 0,
+      padding: spacing.xl,
       justifyContent: 'center' as const,
-      ...webOnlyStyle({
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'center',
-      } as ViewStyle),
     },
-    stackOrderNeeds: webOnlyStyle({ order: 1 } as ViewStyle),
-    stackOrderFillIns: webOnlyStyle({ order: 2 } as ViewStyle),
-    filterToolbar: {
-      flexDirection: 'row',
-      alignItems: 'center',
+    section: { gap: spacing.sm },
+    // Scope toggle + compact Post button; wraps below the toggle on very narrow screens.
+    controlRow: {
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      justifyContent: 'space-between' as const,
+      flexWrap: 'wrap' as const,
       gap: spacing.sm,
     },
-    modeSwitch: {
-      flex: 1,
+    postButton: {
+      alignSelf: 'center' as const,
+    },
+    // Matches the scope toggle's height so the two controls line up.
+    postButtonSurface: {
+      minHeight: 52,
+      paddingHorizontal: spacing.lg,
     },
   }));
 
-  const filteredShifts = useMemo(
-    () =>
-      sortClinicFillInPosts(
-        filterShiftPostsForFillInsListMode(
-          shifts,
-          fillInsListMode,
-          shiftStatusFilter,
-          shiftRoleTypeFilter,
-          shiftDateFilter,
-        ).filter((shift) => matchesShiftPostSearch(shift, shiftSearchQuery)),
-        shiftSort,
-        pendingCounts,
-      ),
-    [
-      fillInsListMode,
-      pendingCounts,
-      shiftDateFilter,
-      shiftRoleTypeFilter,
-      shiftSearchQuery,
-      shiftSort,
-      shiftStatusFilter,
+  const filteredShifts = useMemo(() => {
+    const filtered = filterShiftPostsForFillInsListMode(
       shifts,
-    ],
-  );
+      fillInsListMode,
+      shiftStatusFilter,
+      shiftRoleTypeFilter,
+      shiftDateFilter,
+    ).filter((shift) => matchesShiftPostSearch(shift, shiftSearchQuery));
+    // Drafts are already ordered by last edited in the filter.
+    return fillInsListMode === 'drafts'
+      ? filtered
+      : sortClinicFillInPosts(filtered, shiftSort, pendingCounts);
+  }, [
+    fillInsListMode,
+    pendingCounts,
+    shiftDateFilter,
+    shiftRoleTypeFilter,
+    shiftSearchQuery,
+    shiftSort,
+    shiftStatusFilter,
+    shifts,
+  ]);
 
-  const filteredCoverRequests = useMemo(
-    () =>
-      coverRequests.filter((request) => matchesClinicApplicationSearch(request, coverSearchQuery)),
-    [coverRequests, coverSearchQuery],
-  );
-
-  const filteredConfirmedRows = useMemo(
-    () =>
-      confirmedRows.filter((row) => matchesConfirmedFillInSearch(row, coverSearchQuery)),
-    [confirmedRows, coverSearchQuery],
-  );
-
-  const hasCoverSearch = hasActiveListSearch(coverSearchQuery);
   const hasShiftSearch = hasActiveListSearch(shiftSearchQuery);
   const activeFillInCount = useMemo(() => countActiveFillIns(shifts), [shifts]);
   const historyFillInCount = useMemo(
     () => filterShiftPostsForFillInsListMode(shifts, 'history', 'all', 'all', 'all').length,
     [shifts],
   );
-  const fillInsListTabs = useMemo(
-    () => [
+  const draftFillInCount = useMemo(
+    () => filterShiftPostsForFillInsListMode(shifts, 'drafts', 'all', 'all', 'all').length,
+    [shifts],
+  );
+  const fillInsListTabs = useMemo(() => {
+    // Phone keeps the strip short: the Drafts tab appears once a draft exists
+    // (or while it's selected). Wider layouts always show it.
+    const showDraftsTab = draftFillInCount > 0 || fillInsListMode === 'drafts' || !compact;
+    return [
       {
         value: 'active' as const,
         label: 'Open',
@@ -271,6 +285,17 @@ export default function ClinicFillInsScreen() {
         accent: 'secondary' as const,
         icon: FILL_IN_ICON.outline,
       },
+      ...(showDraftsTab
+        ? [
+            {
+              value: 'drafts' as const,
+              label: 'Drafts',
+              count: draftFillInCount,
+              accent: 'secondary' as const,
+              icon: 'create-outline' as const,
+            },
+          ]
+        : []),
       {
         value: 'history' as const,
         label: 'History',
@@ -278,14 +303,61 @@ export default function ClinicFillInsScreen() {
         accent: 'secondary' as const,
         icon: 'time-outline' as const,
       },
-    ],
-    [activeFillInCount, historyFillInCount],
-  );
+    ];
+  }, [activeFillInCount, draftFillInCount, fillInsListMode, historyFillInCount, compact]);
+
   useEffect(() => {
     if (params.posted === '1' || params.posted === 'true') {
+      // Publish often happens after editing a draft (Drafts tab) or browsing nearby.
+      // Force the pane that can show the new live post; otherwise the success banner
+      // appears over an empty Drafts / Other clinics view.
       setPostedNotice(true);
+      setListScope('mine');
+      setFillInsListMode('active');
+      setShiftStatusFilter('open');
+      setShiftDateFilter('all');
+      setShiftRoleTypeFilter('all');
+      setShiftSearchQuery('');
+      setExpandedShiftId(null);
     }
   }, [params.posted]);
+
+  useEffect(() => {
+    if (params.list === 'drafts') {
+      setFillInsListMode('drafts');
+    }
+    if (params.list === 'active' || params.list === 'open') {
+      setFillInsListMode('active');
+      setListScope('mine');
+    }
+  }, [params.list]);
+
+  useEffect(() => {
+    if (typeof params.shiftId === 'string' && params.shiftId.length > 0) {
+      setSelectedShiftId(params.shiftId);
+      setListScope('mine');
+    }
+  }, [params.shiftId]);
+
+  useEffect(() => {
+    if (!useSplit) {
+      setSelectedShiftId(null);
+      return;
+    }
+    if (filteredShifts.length === 0) {
+      return;
+    }
+    setSelectedShiftId((current) => {
+      if (current && filteredShifts.some((row) => row.id === current)) {
+        return current;
+      }
+      const fromParams = typeof params.shiftId === 'string' ? params.shiftId : null;
+      if (fromParams && filteredShifts.some((row) => row.id === fromParams)) {
+        return fromParams;
+      }
+      return filteredShifts[0]?.id ?? null;
+    });
+  }, [filteredShifts, params.shiftId, useSplit]);
 
   useEffect(() => {
     if (!postedNotice) return;
@@ -293,32 +365,6 @@ export default function ClinicFillInsScreen() {
     return () => clearTimeout(timer);
   }, [postedNotice]);
 
-  const coveragePanelTabs = useMemo(
-    () => [
-      {
-        value: 'requests' as const,
-        label: 'Needs response',
-        count: coverRequests.length,
-        accent: 'secondary' as const,
-        icon: 'mail-outline' as const,
-      },
-      {
-        value: 'confirmed' as const,
-        label: 'Confirmed',
-        count: confirmedRows.length,
-        accent: 'secondary' as const,
-        icon: 'checkmark-circle-outline' as const,
-      },
-    ],
-    [confirmedRows.length, coverRequests.length],
-  );
-  const rightPanelEmpty =
-    coveragePanelMode === 'requests'
-      ? filteredCoverRequests.length === 0
-      : filteredConfirmedRows.length === 0;
-  // Equal-height panes when both lists show empty states (incl. filtered-empty);
-  // once either side has list cards, each column sizes to its own content.
-  const equalEmptyColumns = isWide && filteredShifts.length === 0 && rightPanelEmpty;
   const hasShiftFilters =
     shiftSort !== DEFAULT_CLINIC_FILL_IN_SORT ||
     (fillInsListMode === 'history' &&
@@ -327,6 +373,11 @@ export default function ClinicFillInsScreen() {
         shiftDateFilter !== 'all')) ||
     (fillInsListMode === 'active' &&
       (shiftStatusFilter !== 'open' || shiftRoleTypeFilter !== 'all' || shiftDateFilter !== 'all'));
+
+  // Phone: a one-or-two item list doesn't need search/filters. Keep the row whenever the clinic
+  // has an active search/filter so it can always be cleared.
+  const showShiftSearch =
+    !compact || shifts.length >= MIN_FILL_INS_FOR_SEARCH || hasShiftSearch || hasShiftFilters;
 
   const handleFillInsListModeChange = (value: FillInsListMode) => {
     if (value === fillInsListMode) return;
@@ -342,17 +393,8 @@ export default function ClinicFillInsScreen() {
     setShiftDateFilter('all');
   };
 
-  const handleCoveragePanelModeChange = (value: 'requests' | 'confirmed') => {
-    if (value === coveragePanelMode) return;
-    animateFillInsColumnLayout();
-    setCoveragePanelMode(value);
-    setExpandedConfirmedId(null);
-    setCoverSearchQuery('');
-  };
-
   const load = useCallback(async () => {
     if (!clinicId) {
-      setCoverRequests([]);
       setShifts([]);
       setLoadError(false);
       setIsLoading(false);
@@ -366,12 +408,9 @@ export default function ClinicFillInsScreen() {
 
     try {
       const locationOpts = { locationIds: scopedLocationIds } as const;
-      const [requests, shiftPosts, counts, confirmed, unread] = await Promise.all([
-        listFillInCoverRequests(clinicId, locationOpts),
+      const [shiftPosts, counts] = await Promise.all([
         listShiftPosts(clinicId, locationOpts),
         getShiftPostPendingApplicationCountsMap(clinicId, locationOpts),
-        listUpcomingConfirmedFillIns(clinicId, locationOpts),
-        getUnreadConversationMap(clinicId, 'clinic'),
       ]);
 
       const applicationCountEntries = await Promise.all(
@@ -382,22 +421,20 @@ export default function ClinicFillInsScreen() {
       );
       const views = await getShiftPostListingViewCountsMap(shiftPosts.map((shift) => shift.id));
 
-      setCoverRequests(requests);
       setShifts(shiftPosts);
       setPendingCounts(counts);
       setApplicationCounts(Object.fromEntries(applicationCountEntries));
       setViewCounts(views);
-      setConfirmedRows(confirmed);
-      setUnreadMap(unread);
       await refreshPending();
       await refreshBilling();
+      await refreshFillInState();
       hasLoadedOnce.current = true;
     } catch {
       setLoadError(true);
     } finally {
       setIsLoading(false);
     }
-  }, [clinicId, refreshBilling, refreshPending, scopedLocationIds]);
+  }, [clinicId, refreshBilling, refreshFillInState, refreshPending, scopedLocationIds]);
 
   useEffect(() => {
     const redirect = redirectEmbeddedCalendarDeepLink(
@@ -411,7 +448,31 @@ export default function ClinicFillInsScreen() {
   }, [params.date, params.mode]);
 
   useRefreshOnFocus(load);
-  const { refreshing, onRefresh } = usePullToRefresh(load);
+  useRefreshOnForeground(load);
+
+  // Live cover-request / confirm updates while this screen stays open (SMS can land first).
+  const realtimeReloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scheduleRealtimeReload = useCallback(() => {
+    if (realtimeReloadTimerRef.current) clearTimeout(realtimeReloadTimerRef.current);
+    realtimeReloadTimerRef.current = setTimeout(() => {
+      realtimeReloadTimerRef.current = null;
+      void load();
+    }, 400);
+  }, [load]);
+  useEffect(
+    () => () => {
+      if (realtimeReloadTimerRef.current) clearTimeout(realtimeReloadTimerRef.current);
+    },
+    [],
+  );
+  useClinicApplicationRealtime(clinicId ?? undefined, scheduleRealtimeReload);
+
+  // Pull-to-refresh reloads whichever list is showing.
+  const refreshActiveList = useCallback(
+    () => (listScope === 'nearby' ? reloadNearby() : load()),
+    [listScope, load, reloadNearby],
+  );
+  const { refreshing, onRefresh } = usePullToRefresh(refreshActiveList);
 
   const guardPosting = (target: Href) => {
     guardClinicPosting({
@@ -419,35 +480,221 @@ export default function ClinicFillInsScreen() {
       clinicProfile,
       locations,
       isGroup,
-      isOwner,
-      assignedLocationIds:
-        membership?.location_ids?.length
-          ? membership.location_ids
-          : locations.map((location) => location.id).filter(Boolean),
       target,
       onAllowed: (href) => router.push(href),
     });
   };
 
-  const fillInLimitReached = isBillingReady && isFillInPostingLimitReached(billing);
+  const fillInLimitReached = fillInState != null && fillInNeedsPurchase(fillInState);
+  const balanceDismissKey = fillInBalanceDismissKey(fillInState);
+  const { dismissed: balanceAlertDismissed, dismiss: dismissBalanceAlert } =
+    useDismissedFillInBalanceAlert(fillInGate.locationId ?? clinicId, balanceDismissKey);
 
+  // The post form handles the buy-then-post flow, so this always opens it.
   const handlePostFillInPress = () => {
-    if (fillInLimitReached) {
-      showPublishUpgrade('fill-in');
-      return;
-    }
     guardPosting(getPostShiftRoute('fill-ins-tab'));
   };
+
+  const handleBuyFillIn = async () => {
+    try {
+      await buyFillInCredit();
+    } catch {
+      // Cancelled or failed. Errors surface through billingError.
+    }
+    await refreshFillInState();
+  };
+
+  const handleShiftPress = (shiftId: string) => {
+    if (useSplit) {
+      setSelectedShiftId(shiftId);
+      return;
+    }
+    router.push(getClinicShiftApplicantsRoute(shiftId, 'fill-ins-tab'));
+  };
+
+  const detailEmptyState = useMemo(() => {
+    if (hasShiftSearch && filteredShifts.length === 0) {
+      return {
+        icon: 'search-outline' as const,
+        title: 'No fill-ins match your search',
+        message: 'Try a different search or filter.',
+      };
+    }
+    if (fillInsListMode === 'drafts') {
+      return {
+        icon: 'create-outline' as const,
+        title: 'Select a draft',
+        message: 'Choose a draft on the left. Publish it to start receiving cover requests.',
+      };
+    }
+    if (fillInsListMode === 'history') {
+      return {
+        icon: 'time-outline' as const,
+        title: 'Select a past fill-in',
+        message: 'Choose a fill-in on the left to review its coverage history.',
+      };
+    }
+    return {
+      icon: FILL_IN_ICON.outline,
+      title: 'Select a fill-in',
+      message: 'Choose a fill-in on the left to review cover requests.',
+    };
+  }, [fillInsListMode, filteredShifts.length, hasShiftSearch]);
+
+  const listBody =
+    shifts.length === 0 ? (
+      <EmptyState
+        embedded
+        fill={useSplit}
+        icon={FILL_IN_ICON.outline}
+        title="No fill-ins yet"
+        message="Post a fill-in and we’ll text matching professionals right away. Cover requests show up when you select the fill-in — and in a text you can accept from."
+        ctaLabel={isProfileComplete && !fillInLimitReached ? 'Post fill-in' : undefined}
+        onCtaPress={
+          isProfileComplete && !fillInLimitReached ? handlePostFillInPress : undefined
+        }
+        ctaAccent="secondary"
+      />
+    ) : filteredShifts.length === 0 ? (
+      <EmptyState
+        embedded
+        fill={useSplit}
+        icon="filter-outline"
+        title={
+          hasShiftSearch || hasShiftFilters
+            ? 'No fill-ins match your search'
+            : fillInsListMode === 'history'
+              ? 'No past fill-ins'
+              : fillInsListMode === 'drafts'
+                ? 'No drafts'
+                : 'No active fill-ins'
+        }
+        message={
+          hasShiftSearch || hasShiftFilters
+            ? 'Try a different search or filter, or post a new fill-in shift.'
+            : fillInsListMode === 'history'
+              ? 'Past, filled, and closed fill-ins will appear here.'
+              : fillInsListMode === 'drafts'
+                ? 'Fill-ins you save as drafts will appear here so you can finish and publish them later.'
+                : 'Try a different filter or post a new fill-in shift.'
+        }
+      />
+    ) : (
+      <View style={styles.list}>
+        <StaggeredList>
+          {filteredShifts.map((shift) => (
+            <FillInPostingCard
+              key={shift.id}
+              shift={shift}
+              pendingRequestCount={pendingCounts[shift.id] ?? 0}
+              applicationCount={applicationCounts[shift.id] ?? 0}
+              viewCount={viewCounts[shift.id] ?? 0}
+              clinicId={clinicId ?? undefined}
+              returnTo="fill-ins-tab"
+              selected={useSplit && selectedShiftId === shift.id}
+              onSelect={useSplit ? () => handleShiftPress(shift.id) : undefined}
+              onReviewApplicants={() => handleShiftPress(shift.id)}
+              expanded={expandedShiftId === shift.id}
+              onExpandChange={(next) => setExpandedShiftId(next ? shift.id : null)}
+              onShiftUpdated={(updated) => {
+                setShifts((current) =>
+                  current.map((row) => (row.id === updated.id ? updated : row)),
+                );
+                void refreshBilling();
+              }}
+              onShiftDeleted={() => {
+                setShifts((current) => current.filter((row) => row.id !== shift.id));
+                setExpandedShiftId((current) => (current === shift.id ? null : current));
+                setSelectedShiftId((current) => (current === shift.id ? null : current));
+                void refreshBilling();
+              }}
+            />
+          ))}
+        </StaggeredList>
+      </View>
+    );
+
+  const filtersAndList = (
+    <View style={styles.section}>
+      {compact || useSplit ? null : (
+        <DashboardSectionHeader
+          title={sectionTitleWithCount('Your fill-ins', activeFillInCount)}
+        />
+      )}
+      {shifts.length > 0 && showShiftSearch ? (
+        <ListSearchFilterRow
+          value={shiftSearchQuery}
+          onChange={setShiftSearchQuery}
+          placeholder="Search date or role type"
+          accessibilityLabel="Search fill-ins"
+          filter={
+            <ShiftPostingFilters
+              statusOptions={
+                fillInsListMode === 'history' ? HISTORY_SHIFT_STATUS_FILTER_OPTIONS : undefined
+              }
+              includeStatusInSheet={fillInsListMode === 'history'}
+              includeDateInSheet={fillInsListMode === 'history'}
+              defaults={
+                fillInsListMode === 'history'
+                  ? {
+                      statusFilter: 'all',
+                      roleTypeFilter: 'all',
+                      shiftDateFilter: 'all',
+                      sort: DEFAULT_CLINIC_FILL_IN_SORT,
+                    }
+                  : {
+                      statusFilter: 'open',
+                      roleTypeFilter: 'all',
+                      shiftDateFilter: 'all',
+                      sort: DEFAULT_CLINIC_FILL_IN_SORT,
+                    }
+              }
+              statusFilter={shiftStatusFilter}
+              roleTypeFilter={shiftRoleTypeFilter}
+              shiftDateFilter={shiftDateFilter}
+              sort={shiftSort}
+              onStatusChange={setShiftStatusFilter}
+              onRoleTypeChange={setShiftRoleTypeFilter}
+              onShiftDateChange={setShiftDateFilter}
+              onSortChange={setShiftSort}
+            />
+          }
+        />
+      ) : null}
+      {shifts.length === 0 ? (
+        listBody
+      ) : (
+        <FileTabWell
+          tabs={fillInsListTabs}
+          selected={fillInsListMode}
+          onSelect={handleFillInsListModeChange}
+          fillHeight={useSplit}
+        >
+          <Animated.View
+            key={fillInsListMode}
+            entering={LIST_BODY_ENTER}
+            exiting={LIST_BODY_EXIT}
+          >
+            {listBody}
+          </Animated.View>
+        </FileTabWell>
+      )}
+    </View>
+  );
+
+  // Keep page chrome (toggle + Post) on the same layout whether viewing yours or others.
+  const splitChrome = useSplit;
 
   if (isLoading && !hasLoadedOnce.current) {
     return (
       <Screen
         title="Fill-ins"
-        subtitle="Dental professionals are texted when you post — you’ll get a text when someone requests."
+        subtitle={compact ? undefined : SCREEN_SUBTITLE}
         refreshing={refreshing}
         onRefresh={onRefresh}
         refreshAccent="secondary"
-        scopeAccessory={<ClinicLocationScopeSwitcher />}>
+        scopeAccessory={<ClinicLocationScopeSwitcher />}
+      >
         <PageLoadingList message="Loading fill-ins…" />
       </Screen>
     );
@@ -458,342 +705,133 @@ export default function ClinicFillInsScreen() {
       {upgradePrompt}
       <Screen
         title="Fill-ins"
-        subtitle="Dental professionals are texted when you post — you’ll get a text when someone requests."
+        subtitle={compact ? undefined : SCREEN_SUBTITLE}
         refreshing={refreshing}
         onRefresh={onRefresh}
         refreshAccent="secondary"
-        scopeAccessory={<ClinicLocationScopeSwitcher />}>
-        <View style={styles.wrap}>
+        scopeAccessory={<ClinicLocationScopeSwitcher />}
+        scroll={!splitChrome}
+        fillsContainer={splitChrome}
+        constrainWidth={!splitChrome}
+        contentContainerStyle={
+          splitChrome
+            ? { paddingHorizontal: 0, paddingBottom: 0, flex: 1, minHeight: 0 }
+            : undefined
+        }
+      >
+        <View style={[styles.content, splitChrome ? styles.splitContent : null]}>
           {loadError ? (
-            <DashboardErrorBanner
-              message="Could not load fill-ins."
-              onRetry={() => void load()}
-            />
+            <DashboardErrorBanner message="Could not load fill-ins." onRetry={() => void load()} />
           ) : null}
           {postedNotice ? (
             <FormSuccessBanner message="Fill-in posted — texts are going out to matching professionals." />
           ) : null}
-          <DashboardQuickActionsRow
-            actions={[
-              {
-                label: 'Post fill-in',
-                description: 'We’ll text matching professionals',
-                icon: FILL_IN_ICON.outline,
-                variant: 'secondary',
-                dimmed: fillInLimitReached,
-                onPress: handlePostFillInPress,
-              },
-            ]}
-          />
-
-          {fillInLimitReached && billing ? (
-            <PlanUpgradeCallout
-              title={getClinicPostingLimitTitle('fill-in')}
-              message={getClinicPostingLimitReachedMessage(billing, 'fill-in')}
-              accent="secondary"
-              compact
+          {compact || splitChrome ? null : (
+            <DashboardQuickActionsRow
+              actions={[
+                {
+                  label: 'Post fill-in',
+                  description: 'We’ll text matching professionals',
+                  icon: FILL_IN_ICON.outline,
+                  variant: 'secondary',
+                  solid: true,
+                  dimmed: fillInLimitReached,
+                  onPress: handlePostFillInPress,
+                },
+              ]}
             />
-          ) : null}
+          )}
 
-          <ResponsiveColumns breakpoint="wide" stretch={equalEmptyColumns}>
-          <View
-            style={[
-              styles.desktopFillInsColumn,
-              equalEmptyColumns ? styles.desktopFillInsColumnWide : null,
-              !isWide ? styles.stackOrderFillIns : null,
-            ]}>
-          <View style={[styles.section, equalEmptyColumns ? styles.sectionWide : null]}>
-            <DashboardSectionHeader
-              title={sectionTitleWithCount('Your fill-ins', activeFillInCount)}
-            />
-            <AnimateHeight
-              enabled={isWide && !equalEmptyColumns}
-              style={[styles.columnPanel, equalEmptyColumns ? styles.columnPanelWide : null]}>
-              {shifts.length === 0 ? (
-                <View
-                  style={[
-                    styles.columnPanelBody,
-                    equalEmptyColumns ? styles.columnPanelBodyWide : null,
-                  ]}>
-                  <EmptyState
-                    embedded
-                    fill={equalEmptyColumns}
-                    icon={FILL_IN_ICON.outline}
-                    title="No fill-ins yet"
-                    message="Post a fill-in and we’ll text matching professionals right away. Cover requests show up here — and in a text you can accept from."
-                    ctaLabel={
-                      isProfileComplete && !fillInLimitReached ? 'Post fill-in' : undefined
-                    }
-                    onCtaPress={
-                      isProfileComplete && !fillInLimitReached ? handlePostFillInPress : undefined
-                    }
-                    ctaAccent="secondary"
-                  />
+          <View style={[styles.chrome, splitChrome ? styles.splitChromePad : null]}>
+            <View style={styles.controlRow}>
+              <ClinicNearbyToggle
+                selected={listScope}
+                onChange={setListScope}
+                mineLabel="Your fill-ins"
+                otherLabel="Other clinics"
+                accent="secondary"
+              />
+              {compact || splitChrome ? (
+                <OnboardingButton
+                  label={compact ? 'Post' : 'Post fill-in'}
+                  accent="secondary"
+                  variant={fillInLimitReached ? 'secondary' : 'primary'}
+                  onPress={handlePostFillInPress}
+                  style={styles.postButton}
+                  buttonStyle={styles.postButtonSurface}
+                />
+              ) : null}
+            </View>
+            {listScope === 'mine' &&
+            fillInState &&
+            fillInGate.enabled &&
+            !balanceAlertDismissed ? (
+              <FillInBalanceCard
+                state={fillInState}
+                isOwner={isOwner}
+                canBuy={fillInCreditPackage != null}
+                buying={isPurchasingFillIn}
+                onBuy={() => void handleBuyFillIn()}
+                onDismiss={dismissBalanceAlert}
+                compact={compact}
+              />
+            ) : null}
+          </View>
+
+          <FadeSwap
+            swapKey={listScope}
+            style={splitChrome ? styles.splitBody : styles.wrap}
+          >
+            {listScope === 'nearby' ? (
+              splitChrome ? (
+                <View style={styles.nearbySplitPane}>
+                  <ScrollView
+                    style={{ flex: 1, minHeight: 0 }}
+                    contentContainerStyle={styles.nearbySplitScroll}
+                    keyboardShouldPersistTaps="handled"
+                  >
+                    <ClinicNearbyListings kind="fill-ins" nearby={nearby} />
+                  </ScrollView>
                 </View>
               ) : (
-                <>
-                  <ListSearchFilterRow
-                    value={shiftSearchQuery}
-                    onChange={setShiftSearchQuery}
-                    placeholder="Search date or role type"
-                    accessibilityLabel="Search fill-ins"
-                    filter={
-                      <ShiftPostingFilters
-                        statusOptions={
-                          fillInsListMode === 'history'
-                            ? HISTORY_SHIFT_STATUS_FILTER_OPTIONS
-                            : undefined
-                        }
-                        includeStatusInSheet={fillInsListMode === 'history'}
-                        includeDateInSheet={fillInsListMode === 'history'}
-                        defaults={
-                          fillInsListMode === 'history'
-                            ? {
-                                statusFilter: 'all',
-                                roleTypeFilter: 'all',
-                                shiftDateFilter: 'all',
-                                sort: DEFAULT_CLINIC_FILL_IN_SORT,
-                              }
-                            : {
-                                statusFilter: 'open',
-                                roleTypeFilter: 'all',
-                                shiftDateFilter: 'all',
-                                sort: DEFAULT_CLINIC_FILL_IN_SORT,
-                              }
-                        }
-                        statusFilter={shiftStatusFilter}
-                        roleTypeFilter={shiftRoleTypeFilter}
-                        shiftDateFilter={shiftDateFilter}
-                        sort={shiftSort}
-                        onStatusChange={setShiftStatusFilter}
-                        onRoleTypeChange={setShiftRoleTypeFilter}
-                        onShiftDateChange={setShiftDateFilter}
-                        onSortChange={setShiftSort}
-                      />
-                    }
-                  />
-                  <FileTabWell
-                    tabs={fillInsListTabs}
-                    selected={fillInsListMode}
-                    onSelect={handleFillInsListModeChange}>
-                    <Animated.View
-                      key={fillInsListMode}
-                      entering={LIST_BODY_ENTER}
-                      exiting={LIST_BODY_EXIT}>
-                      {filteredShifts.length === 0 ? (
-                        <View
-                          style={[
-                            styles.columnPanelBody,
-                            equalEmptyColumns ? styles.columnPanelBodyWide : null,
-                          ]}>
-                          <EmptyState
-                            embedded
-                            fill={equalEmptyColumns}
-                            icon="filter-outline"
-                            title={
-                              hasShiftSearch || hasShiftFilters
-                                ? 'No fill-ins match your search'
-                                : fillInsListMode === 'history'
-                                  ? 'No past fill-ins'
-                                  : 'No active fill-ins'
-                            }
-                            message={
-                              hasShiftSearch || hasShiftFilters
-                                ? 'Try a different search or filter, or post a new fill-in shift.'
-                                : fillInsListMode === 'history'
-                                  ? 'Past, filled, and closed fill-ins will appear here.'
-                                  : 'Try a different filter or post a new fill-in shift.'
-                            }
-                          />
-                        </View>
-                      ) : (
-                        <View style={styles.list}>
-                          <StaggeredList>
-                            {filteredShifts.map((shift) => (
-                              <FillInPostingCard
-                                key={shift.id}
-                                shift={shift}
-                                pendingRequestCount={pendingCounts[shift.id] ?? 0}
-                                applicationCount={applicationCounts[shift.id] ?? 0}
-                                viewCount={viewCounts[shift.id] ?? 0}
-                                clinicId={clinicId ?? undefined}
-                                returnTo="fill-ins-tab"
-                                expanded={expandedShiftId === shift.id}
-                                onExpandChange={(next) => setExpandedShiftId(next ? shift.id : null)}
-                                onShiftUpdated={(updated) => {
-                                  setShifts((current) =>
-                                    current.map((row) => (row.id === updated.id ? updated : row)),
-                                  );
-                                  void refreshBilling();
-                                }}
-                                onShiftDeleted={() => {
-                                  setShifts((current) =>
-                                    current.filter((row) => row.id !== shift.id),
-                                  );
-                                  setExpandedShiftId((current) =>
-                                    current === shift.id ? null : current,
-                                  );
-                                  void refreshBilling();
-                                }}
-                              />
-                            ))}
-                          </StaggeredList>
-                        </View>
-                      )}
-                    </Animated.View>
-                  </FileTabWell>
-                </>
-              )}
-            </AnimateHeight>
-          </View>
-          </View>
-
-          <View
-            style={[
-              styles.section,
-              equalEmptyColumns ? styles.sectionWide : null,
-              !isWide ? styles.stackOrderNeeds : null,
-            ]}>
-            <DashboardSectionHeader title="Coverage" />
-            <AnimateHeight
-              enabled={isWide && !equalEmptyColumns}
-              style={[styles.columnPanel, equalEmptyColumns ? styles.columnPanelWide : null]}>
-              <FileTabWell
-                tabs={coveragePanelTabs}
-                selected={coveragePanelMode}
-                onSelect={handleCoveragePanelModeChange}>
-                <Animated.View
-                  key={coveragePanelMode}
-                  entering={LIST_BODY_ENTER}
-                  exiting={LIST_BODY_EXIT}>
-                  {coveragePanelMode === 'requests' ? (
-                    coverRequests.length === 0 ? (
-                      <View
-                        style={[
-                          styles.columnPanelBody,
-                          equalEmptyColumns ? styles.columnPanelBodyWide : null,
-                        ]}>
-                        <EmptyState
-                          embedded
-                          fill={equalEmptyColumns}
-                          icon="mail-outline"
-                          title="No cover requests yet"
-                          message="When a professional replies YES or requests cover, they appear here. You’ll also get a text to accept or decline."
-                        />
-                      </View>
-                    ) : (
-                      <View style={styles.list}>
-                        <ListSearchFilterRow
-                          value={coverSearchQuery}
-                          onChange={setCoverSearchQuery}
-                          placeholder="Search applicant name"
-                          accessibilityLabel="Search cover requests"
-                        />
-                        {filteredCoverRequests.length === 0 ? (
-                          <View
-                            style={[
-                              styles.columnPanelBody,
-                              equalEmptyColumns ? styles.columnPanelBodyWide : null,
-                            ]}>
-                            <EmptyState
-                              embedded
-                              fill={equalEmptyColumns}
-                              icon="search-outline"
-                              title="No matching cover requests"
-                              message="Try a different search term."
-                            />
-                          </View>
-                        ) : (
-                          <StaggeredList>
-                            {filteredCoverRequests.map((request) => (
-                              <FillInApplicantCard
-                                key={request.id}
-                                application={request}
-                                clinicId={clinicId ?? ''}
-                                returnTo="fill-ins-tab"
-                                hasUnreadMessages={Boolean(unreadMap[request.id])}
-                                onUpdated={() => void load()}
-                                onConfirmed={(payload) => showCelebration(payload)}
-                              />
-                            ))}
-                          </StaggeredList>
-                        )}
-                      </View>
-                    )
-                  ) : confirmedRows.length === 0 ? (
-                    <View
-                      style={[
-                        styles.columnPanelBody,
-                        equalEmptyColumns ? styles.columnPanelBodyWide : null,
-                      ]}>
+                <ClinicNearbyListings kind="fill-ins" nearby={nearby} />
+              )
+            ) : splitChrome ? (
+              <MasterDetailLayout
+                roundedPanes
+                flushTop
+                style={{ flex: 1, minHeight: 0 }}
+                showDetail
+                master={<View style={styles.masterPane}>{filtersAndList}</View>}
+                detail={
+                  selectedShiftId ? (
+                    <FillInCoveragePanel
+                      key={selectedShiftId}
+                      listMode={fillInsListMode}
+                      shiftId={selectedShiftId}
+                      returnTo="fill-ins-tab"
+                      embedded
+                      onUpdated={() => void load()}
+                      onConfirmed={(payload) => showCelebration(payload)}
+                    />
+                  ) : (
+                    <View style={styles.detailEmpty}>
                       <EmptyState
                         embedded
-                        fill={equalEmptyColumns}
-                        icon="checkmark-circle-outline"
-                        title="No confirmed fill-ins yet"
-                        message="When you confirm a cover request, the upcoming shift will appear here."
+                        fill
+                        accent="secondary"
+                        icon={detailEmptyState.icon}
+                        title={detailEmptyState.title}
+                        message={detailEmptyState.message}
                       />
                     </View>
-                  ) : (
-                    <View style={styles.list}>
-                      <ListSearchFilterRow
-                        value={coverSearchQuery}
-                        onChange={setCoverSearchQuery}
-                        placeholder="Search worker name"
-                        accessibilityLabel="Search confirmed fill-ins"
-                      />
-                      {filteredConfirmedRows.length === 0 ? (
-                        <View
-                          style={[
-                            styles.columnPanelBody,
-                            equalEmptyColumns ? styles.columnPanelBodyWide : null,
-                          ]}>
-                          <EmptyState
-                            embedded
-                            fill={equalEmptyColumns}
-                            icon="search-outline"
-                            title={
-                              hasCoverSearch
-                                ? 'No matching confirmed fill-ins'
-                                : 'No confirmed fill-ins yet'
-                            }
-                            message={
-                              hasCoverSearch
-                                ? 'Try a different search term.'
-                                : 'When you confirm a cover request, the upcoming shift will appear here.'
-                            }
-                          />
-                        </View>
-                      ) : (
-                        <StaggeredList>
-                          {filteredConfirmedRows.map((row) => (
-                            <ConfirmedFillInCard
-                              key={row.applicationId}
-                              clinicId={clinicId ?? ''}
-                              workerName={row.workerName}
-                              workerPhotoStoragePath={row.workerPhotoStoragePath}
-                              shiftDate={row.shiftDate}
-                              startTime={row.startTime}
-                              endTime={row.endTime}
-                              applicationId={row.applicationId}
-                              shiftPostId={row.shiftPostId}
-                              returnTo="fill-ins-tab"
-                              expanded={expandedConfirmedId === row.applicationId}
-                              onExpandChange={(next) =>
-                                setExpandedConfirmedId(next ? row.applicationId : null)
-                              }
-                              onUpdated={() => void load()}
-                            />
-                          ))}
-                        </StaggeredList>
-                      )}
-                    </View>
-                  )}
-                </Animated.View>
-              </FileTabWell>
-            </AnimateHeight>
-          </View>
-          </ResponsiveColumns>
+                  )
+                }
+              />
+            ) : (
+              filtersAndList
+            )}
+          </FadeSwap>
         </View>
       </Screen>
       <HiringCelebrationModal

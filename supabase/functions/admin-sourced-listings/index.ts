@@ -52,6 +52,20 @@ function requireContact(fields: {
   return 'Provide at least one contact method (phone, email, or URL).';
 }
 
+/** Sourced fill-ins may omit date/times; mark hours TBD when times are blank. */
+function sourcedFillInScheduleFields(body: Record<string, unknown>) {
+  const shiftDate = asOptionalTrimmed(body.shiftDate);
+  const startTime = asOptionalTrimmed(body.startTime);
+  const endTime = asOptionalTrimmed(body.endTime);
+  const hoursTbd = !startTime && !endTime;
+  return {
+    shift_date: shiftDate,
+    start_time: hoursTbd ? null : startTime,
+    end_time: hoursTbd ? null : endTime,
+    hours_tbd: hoursTbd,
+  };
+}
+
 function mapRow(row: Record<string, unknown>, kind: ListingKind) {
   return {
     id: row.id,
@@ -270,18 +284,17 @@ Deno.serve(async (req) => {
         return jsonResponse({ listing: mapRow(data as Record<string, unknown>, 'role') }, 200);
       }
 
+      const schedule = sourcedFillInScheduleFields(body as Record<string, unknown>);
       const { data, error } = await adminClient
         .from('shift_posts')
         .insert({
           ...shared,
-          shift_date: asOptionalTrimmed(body.shiftDate),
-          start_time: asOptionalTrimmed(body.startTime),
-          end_time: asOptionalTrimmed(body.endTime),
+          ...schedule,
           compensation: asOptionalTrimmed(body.compensation),
           urgency: asOptionalTrimmed(body.urgency) ?? 'normal',
         })
         .select(
-          'id, role_type, status, shift_date, start_time, end_time, compensation, urgency, description, display_clinic_name, display_city, display_province, contact_phone, contact_email, external_url, admin_notes, created_at, updated_at',
+          'id, role_type, status, shift_date, start_time, end_time, hours_tbd, compensation, urgency, description, display_clinic_name, display_city, display_province, contact_phone, contact_email, external_url, admin_notes, created_at, updated_at',
         )
         .single();
 
@@ -372,9 +385,16 @@ Deno.serve(async (req) => {
         if ('wageRange' in body) patch.wage_range = asOptionalTrimmed(body.wageRange);
         if ('schedule' in body) patch.schedule = asOptionalTrimmed(body.schedule);
       } else {
-        if ('shiftDate' in body) patch.shift_date = asOptionalTrimmed(body.shiftDate);
-        if ('startTime' in body) patch.start_time = asOptionalTrimmed(body.startTime);
-        if ('endTime' in body) patch.end_time = asOptionalTrimmed(body.endTime);
+        if ('shiftDate' in body || 'startTime' in body || 'endTime' in body) {
+          Object.assign(
+            patch,
+            sourcedFillInScheduleFields({
+              shiftDate: body.shiftDate,
+              startTime: body.startTime,
+              endTime: body.endTime,
+            }),
+          );
+        }
         if ('compensation' in body) patch.compensation = asOptionalTrimmed(body.compensation);
         if ('urgency' in body) patch.urgency = asOptionalTrimmed(body.urgency) ?? 'normal';
       }

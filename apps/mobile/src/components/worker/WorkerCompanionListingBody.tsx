@@ -40,6 +40,11 @@ type WorkerCompanionListingBodyProps = {
   contact?: SourcedListingContact | null;
   /** When mappable (coords), quiet directions link under place. */
   mapsDestination?: MapsDestination | null;
+  /**
+   * `page` — full hero with date/role (stack detail).
+   * `pane` — clinic-first card for master/detail (header already owns date/role).
+   */
+  layout?: 'page' | 'pane';
 };
 
 /** Single-document companion layout — hero for what/when/where, then contact + notes. */
@@ -55,9 +60,11 @@ export function WorkerCompanionListingBody({
   badge,
   contact,
   mapsDestination,
+  layout = 'page',
 }: WorkerCompanionListingBodyProps) {
   const { colors, isDark } = useTheme();
   const heroWash = getSpotlightGradient(colors, isDark, 'primary');
+  const isPane = layout === 'pane';
 
   const styles = useThemedStyles(({ colors, spacing, isDark }) => ({
     root: {
@@ -69,10 +76,10 @@ export function WorkerCompanionListingBody({
       padding: spacing.lg,
       borderRadius: radii.lg,
       overflow: 'hidden' as const,
-      backgroundColor: colors.surfaceElevated,
+      backgroundColor: isPane ? colors.surface : colors.surfaceElevated,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.separator,
-      ...getElevationStyle({ isDark, level: 'subtle' }),
+      ...(isPane ? {} : getElevationStyle({ isDark, level: 'subtle' })),
     },
     heroWash: {
       ...StyleSheet.absoluteFillObject,
@@ -108,8 +115,8 @@ export function WorkerCompanionListingBody({
       marginTop: 2,
     },
     clinicSection: {
-      paddingTop: spacing.md,
-      borderTopWidth: StyleSheet.hairlineWidth,
+      paddingTop: isPane ? 0 : spacing.md,
+      borderTopWidth: isPane ? 0 : StyleSheet.hairlineWidth,
       borderTopColor: colors.separator,
       gap: spacing.sm,
     },
@@ -183,6 +190,8 @@ export function WorkerCompanionListingBody({
   // Drop Location facts — place already sits under the clinic name.
   const extraFacts = facts.filter((fact) => fact.label.toLowerCase() !== 'location');
   const showContact = Boolean(contact && hasSourcedContactChannels(contact));
+  const payText = pay?.trim() || null;
+  const showHeroTop = !isPane || Boolean(badge) || Boolean(payText);
 
   const clinicIdentity = (
     <View style={styles.clinicBlock}>
@@ -205,19 +214,27 @@ export function WorkerCompanionListingBody({
   return (
     <View style={styles.root}>
       <View style={styles.hero}>
-        <LinearGradient
-          colors={[...heroWash]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.heroWash}
-          pointerEvents="none"
-        />
-        <View style={styles.heroTop}>
-          {badge ? <View style={styles.badgeRow}>{badge}</View> : null}
-          <Text style={styles.title}>{title}</Text>
-          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
-          {pay?.trim() ? <Text style={styles.pay}>{pay.trim()}</Text> : null}
-        </View>
+        {!isPane ? (
+          <LinearGradient
+            colors={[...heroWash]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.heroWash}
+            pointerEvents="none"
+          />
+        ) : null}
+        {showHeroTop ? (
+          <View style={styles.heroTop}>
+            {badge ? <View style={styles.badgeRow}>{badge}</View> : null}
+            {!isPane ? (
+              <>
+                <Text style={styles.title}>{title}</Text>
+                {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+              </>
+            ) : null}
+            {payText ? <Text style={styles.pay}>{payText}</Text> : null}
+          </View>
+        ) : null}
 
         <View style={styles.clinicSection}>
           {onClinicPress ? (

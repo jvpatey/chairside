@@ -15,11 +15,15 @@ import { formatRoleTypesLabel } from '@chairside/config';
 
 import { Ionicons } from '@expo/vector-icons';
 
-import { AdminPlanBadge, AdminStatusPill } from '@/components/admin/AdminBadges';
+import {
+  AdminCreditBadge,
+  AdminFreePostsBadge,
+  AdminSmsPill,
+} from '@/components/admin/AdminBadges';
 import {
   AdminDeleteAccountDialog,
   type AdminDeleteTarget,
-} from '@/components/admin/AdminDeleteAccountDialog.web';
+} from '@/components/admin/AdminDeleteAccountDialog';
 import {
   formatAdminAccountType,
   formatAdminDateTime,
@@ -31,8 +35,14 @@ import { webHover, webPointer } from '@/lib/webPressableStyles';
 import { fontRegular, fontSemibold, useTheme, useThemedStyles } from '@/theme';
 
 type DirectoryTab = 'clinics' | 'professionals';
-type ClinicSortKey = 'clinicName' | 'email' | 'plan' | 'status' | 'signedUpAt' | 'lastSignInAt';
-type ProSortKey = 'name' | 'email' | 'signedUpAt' | 'lastSignInAt';
+type ClinicSortKey =
+  | 'clinicName'
+  | 'email'
+  | 'creditBalance'
+  | 'freeFillInsUsed'
+  | 'signedUpAt'
+  | 'lastSignInAt';
+type ProSortKey = 'name' | 'email' | 'smsOptIn' | 'signedUpAt' | 'lastSignInAt';
 
 type AdminDirectoryPanelProps = {
   clinics: AdminStatsClinicRow[];
@@ -63,7 +73,7 @@ function toClinicDeleteTarget(clinic: AdminStatsClinicRow): AdminDeleteTarget {
     name: clinic.clinicName,
     email: clinic.email,
     detail: formatAdminAccountType(clinic.accountType),
-    plan: clinic.plan,
+    creditBalance: clinic.creditBalance,
   };
 }
 
@@ -80,8 +90,8 @@ function toProfessionalDeleteTarget(pro: AdminStatsProfessionalRow): AdminDelete
 const CLINIC_SORT_OPTIONS: Array<{ key: ClinicSortKey; label: string }> = [
   { key: 'clinicName', label: 'Name' },
   { key: 'email', label: 'Email' },
-  { key: 'plan', label: 'Plan' },
-  { key: 'status', label: 'Status' },
+  { key: 'creditBalance', label: 'Credits' },
+  { key: 'freeFillInsUsed', label: 'Free used' },
   { key: 'signedUpAt', label: 'Signed up' },
   { key: 'lastSignInAt', label: 'Last signed in' },
 ];
@@ -89,6 +99,7 @@ const CLINIC_SORT_OPTIONS: Array<{ key: ClinicSortKey; label: string }> = [
 const PRO_SORT_OPTIONS: Array<{ key: ProSortKey; label: string }> = [
   { key: 'name', label: 'Name' },
   { key: 'email', label: 'Email' },
+  { key: 'smsOptIn', label: 'SMS' },
   { key: 'signedUpAt', label: 'Signed up' },
   { key: 'lastSignInAt', label: 'Last signed in' },
 ];
@@ -366,9 +377,8 @@ export function AdminDirectoryPanel({
           (c) =>
             c.clinicName.toLowerCase().includes(q) ||
             (c.email?.toLowerCase().includes(q) ?? false) ||
-            c.plan.toLowerCase().includes(q) ||
-            c.status.toLowerCase().includes(q) ||
-            c.accountType.toLowerCase().includes(q),
+            c.accountType.toLowerCase().includes(q) ||
+            String(c.creditBalance).includes(q),
         )
       : [...clinics];
 
@@ -377,6 +387,10 @@ export function AdminDirectoryPanel({
         const left = a[clinicSortKey] ? new Date(a[clinicSortKey] as string).getTime() : 0;
         const right = b[clinicSortKey] ? new Date(b[clinicSortKey] as string).getTime() : 0;
         const cmp = left - right;
+        return sortAsc ? cmp : -cmp;
+      }
+      if (clinicSortKey === 'creditBalance' || clinicSortKey === 'freeFillInsUsed') {
+        const cmp = a[clinicSortKey] - b[clinicSortKey];
         return sortAsc ? cmp : -cmp;
       }
       const left = String(a[clinicSortKey] ?? '');
@@ -394,7 +408,8 @@ export function AdminDirectoryPanel({
           (p) =>
             p.name.toLowerCase().includes(q) ||
             (p.email?.toLowerCase().includes(q) ?? false) ||
-            p.roles.some((role) => role.toLowerCase().includes(q)),
+            p.roles.some((role) => role.toLowerCase().includes(q)) ||
+            (p.smsOptIn ? 'sms on' : 'sms off').includes(q),
         )
       : [...professionals];
 
@@ -403,6 +418,10 @@ export function AdminDirectoryPanel({
         const left = a[proSortKey] ? new Date(a[proSortKey] as string).getTime() : 0;
         const right = b[proSortKey] ? new Date(b[proSortKey] as string).getTime() : 0;
         const cmp = left - right;
+        return sortAsc ? cmp : -cmp;
+      }
+      if (proSortKey === 'smsOptIn') {
+        const cmp = Number(a.smsOptIn) - Number(b.smsOptIn);
         return sortAsc ? cmp : -cmp;
       }
       const left = String(a[proSortKey] ?? '');
@@ -549,8 +568,8 @@ export function AdminDirectoryPanel({
           onChangeText={setQuery}
           placeholder={
             tab === 'clinics'
-              ? 'Search clinics, email, plans, status…'
-              : 'Search name, email, role…'
+              ? 'Search clinics, email, credits…'
+              : 'Search name, email, role, SMS…'
           }
           placeholderTextColor={colors.labelTertiary}
           style={styles.search}
@@ -591,8 +610,11 @@ export function AdminDirectoryPanel({
                   <Text style={styles.cellText}>{formatAdminAccountType(clinic.accountType)}</Text>
                 </View>
                 <View style={styles.cardMetaRow}>
-                  <AdminPlanBadge plan={clinic.plan} />
-                  <AdminStatusPill status={clinic.status} />
+                  <AdminCreditBadge balance={clinic.creditBalance} />
+                  <AdminFreePostsBadge
+                    used={clinic.freeFillInsUsed}
+                    allowance={clinic.freeAllowance}
+                  />
                 </View>
                 <View style={styles.cardDates}>
                   <Text style={styles.metaLabel}>Signed up</Text>
@@ -620,16 +642,16 @@ export function AdminDirectoryPanel({
                 { flex: 1.4, minWidth: 160 },
               )}
               {renderSortHeader(
-                clinicSortKey === 'plan',
-                'Plan',
-                () => toggleClinicSort('plan'),
+                clinicSortKey === 'creditBalance',
+                'Credits',
+                () => toggleClinicSort('creditBalance'),
                 { flex: 0.8, minWidth: 70 },
               )}
               {renderSortHeader(
-                clinicSortKey === 'status',
-                'Status',
-                () => toggleClinicSort('status'),
-                { flex: 0.8, minWidth: 70 },
+                clinicSortKey === 'freeFillInsUsed',
+                'Free used',
+                () => toggleClinicSort('freeFillInsUsed'),
+                { flex: 0.9, minWidth: 80 },
               )}
               {renderSortHeader(
                 clinicSortKey === 'signedUpAt',
@@ -669,10 +691,13 @@ export function AdminDirectoryPanel({
                         </Text>
                       </View>
                       <View style={[styles.cell, { flex: 0.8, minWidth: 70 }]}>
-                        <AdminPlanBadge plan={clinic.plan} />
+                        <AdminCreditBadge balance={clinic.creditBalance} />
                       </View>
-                      <View style={[styles.cell, { flex: 0.8, minWidth: 70 }]}>
-                        <AdminStatusPill status={clinic.status} />
+                      <View style={[styles.cell, { flex: 0.9, minWidth: 80 }]}>
+                        <AdminFreePostsBadge
+                          used={clinic.freeFillInsUsed}
+                          allowance={clinic.freeAllowance}
+                        />
                       </View>
                       <View style={[styles.cell, { flex: 1, minWidth: 100 }]}>
                         <Text style={styles.cellText}>
@@ -713,6 +738,9 @@ export function AdminDirectoryPanel({
                   {formatRoleTypesLabel(pro.roles) || '—'}
                 </Text>
               </View>
+              <View style={styles.cardMetaRow}>
+                <AdminSmsPill optedIn={pro.smsOptIn} />
+              </View>
               <View style={styles.cardDates}>
                 <Text style={styles.metaLabel}>Signed up</Text>
                 <Text style={styles.cellText}>{formatAdminPeriodEnd(pro.signedUpAt)}</Text>
@@ -736,9 +764,15 @@ export function AdminDirectoryPanel({
               proSortKey === 'email',
               'Email',
               () => toggleProSort('email'),
-              { flex: 1.4, minWidth: 160 },
+              { flex: 1.3, minWidth: 150 },
             )}
-            <Text style={[styles.headerCell, { flex: 1.2, minWidth: 120 }]}>Roles</Text>
+            <Text style={[styles.headerCell, { flex: 1.1, minWidth: 110 }]}>Roles</Text>
+            {renderSortHeader(
+              proSortKey === 'smsOptIn',
+              'SMS',
+              () => toggleProSort('smsOptIn'),
+              { flex: 0.7, minWidth: 70 },
+            )}
             {renderSortHeader(
               proSortKey === 'signedUpAt',
               'Signed up',
@@ -768,15 +802,18 @@ export function AdminDirectoryPanel({
                         {pro.name}
                       </Text>
                     </View>
-                    <View style={[styles.cell, { flex: 1.4, minWidth: 160 }]}>
+                    <View style={[styles.cell, { flex: 1.3, minWidth: 150 }]}>
                       <Text style={styles.cellText} numberOfLines={1}>
                         {pro.email ?? '—'}
                       </Text>
                     </View>
-                    <View style={[styles.cell, { flex: 1.2, minWidth: 120 }]}>
+                    <View style={[styles.cell, { flex: 1.1, minWidth: 110 }]}>
                       <Text style={styles.cellText} numberOfLines={2}>
                         {formatRoleTypesLabel(pro.roles) || '—'}
                       </Text>
+                    </View>
+                    <View style={[styles.cell, { flex: 0.7, minWidth: 70 }]}>
+                      <AdminSmsPill optedIn={pro.smsOptIn} />
                     </View>
                     <View style={[styles.cell, { flex: 1, minWidth: 100 }]}>
                       <Text style={styles.cellText}>

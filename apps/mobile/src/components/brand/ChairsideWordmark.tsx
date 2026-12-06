@@ -38,6 +38,8 @@ type ChairsideWordmarkProps = {
 
 const COMPACT = { fontSize: 28, letterSpacing: -0.6 } as const;
 const SMALL = { fontSize: 20, letterSpacing: -0.45 } as const;
+/** Expanded sidebar lockup — larger than SMALL so the brand outweighs nav labels. */
+const SIDEBAR = { fontSize: 24, letterSpacing: -0.55 } as const;
 /** Collapsed sidebar / rail — matches iOS stacked app-icon wordmark. */
 const STACKED = { fontSize: 11, letterSpacing: -0.35, lineHeight: 12, gap: 1 } as const;
 const SIDE_SLIDE_PX = 10;
@@ -154,11 +156,16 @@ function StackedWordmark({
   );
 }
 
+/** Collapsed rail is 88px: the stacked lockup eases down to this size so "chair" never clips. */
+const SIDEBAR_COLLAPSED_FONT_SIZE = 19;
 const SIDEBAR_MORPH_MS = 620;
 /** Softer ease — longer ease-out so the swing settles smoothly. */
 const SIDEBAR_MORPH_EASE = Easing.bezier(0.22, 0.8, 0.2, 1);
 const SIDEBAR_STACK_GAP = 2;
-const SIDEBAR_WORDMARK_LINE = SMALL.fontSize + 4;
+/** Extra leading so custom wordmark ascenders are not clipped in the rail. */
+const SIDEBAR_WORDMARK_LINE = SIDEBAR.fontSize + 8;
+/** Pad the morph shell so stacked glyphs are not clipped by tight measured bounds. */
+const SIDEBAR_SHELL_ASCENT_PAD = 4;
 
 /**
  * Sidebar lockup: "side" swings from beside "chair" to underneath (same type size).
@@ -174,10 +181,10 @@ function AnimatedSidebarWordmark({
   const { colors } = useTheme();
   const reduceMotion = useReducedMotion();
   const progress = useSharedValue(collapsed ? 1 : 0);
-  const chairW = useSharedValue(52);
-  const chairH = useSharedValue(22);
-  const sideW = useSharedValue(40);
-  const sideH = useSharedValue(22);
+  const chairW = useSharedValue(62);
+  const chairH = useSharedValue(26);
+  const sideW = useSharedValue(48);
+  const sideH = useSharedValue(26);
   const [shellAlign, setShellAlign] = useState<'flex-start' | 'center'>(
     collapsed ? 'center' : 'flex-start',
   );
@@ -212,27 +219,43 @@ function AnimatedSidebarWordmark({
     const cH = chairH.value;
     const sW = sideW.value;
     const sH = sideH.value;
+    const fontRatio = interpolate(
+      progress.value,
+      [0, 1],
+      [1, SIDEBAR_COLLAPSED_FONT_SIZE / SIDEBAR.fontSize],
+    );
+    const ascentPad = interpolate(progress.value, [0, 1], [0, SIDEBAR_SHELL_ASCENT_PAD]);
     return {
-      width: interpolate(progress.value, [0, 1], [cW + sW, Math.max(cW, sW)]),
-      height: interpolate(
-        progress.value,
-        [0, 1],
-        [Math.max(cH, sH), cH + SIDEBAR_STACK_GAP + sH],
-      ),
+      width: interpolate(progress.value, [0, 1], [cW + sW, Math.max(cW, sW)]) * fontRatio,
+      height:
+        interpolate(progress.value, [0, 1], [Math.max(cH, sH), cH + SIDEBAR_STACK_GAP + sH]) *
+          fontRatio +
+        ascentPad * 2,
+      overflow: 'visible' as const,
     };
   });
 
   const chairTextStyle = useAnimatedStyle(() => {
     const stackedShellW = Math.max(chairW.value, sideW.value);
     const stackedOffsetX = Math.max(0, (stackedShellW - chairW.value) / 2);
+    const fontSize = interpolate(
+      progress.value,
+      [0, 1],
+      [SIDEBAR.fontSize, SIDEBAR_COLLAPSED_FONT_SIZE],
+    );
+    const fontRatio = fontSize / SIDEBAR.fontSize;
+    const ascentPad = interpolate(progress.value, [0, 1], [0, SIDEBAR_SHELL_ASCENT_PAD]);
     return {
       fontFamily: fontWordmark,
-      fontSize: SMALL.fontSize,
-      letterSpacing: SMALL.letterSpacing,
-      lineHeight: SIDEBAR_WORDMARK_LINE,
+      fontSize,
+      letterSpacing: SIDEBAR.letterSpacing,
+      lineHeight: SIDEBAR_WORDMARK_LINE * fontRatio,
       textTransform: 'lowercase' as const,
       color: colors.labelPrimary,
-      transform: [{ translateX: interpolate(progress.value, [0, 1], [0, stackedOffsetX]) }],
+      transform: [
+        { translateX: interpolate(progress.value, [0, 1], [0, stackedOffsetX]) * fontRatio },
+        { translateY: ascentPad },
+      ],
     };
   });
 
@@ -240,12 +263,19 @@ function AnimatedSidebarWordmark({
     const cW = chairW.value;
     const cH = chairH.value;
     const sW = sideW.value;
+    const fontSize = interpolate(
+      progress.value,
+      [0, 1],
+      [SIDEBAR.fontSize, SIDEBAR_COLLAPSED_FONT_SIZE],
+    );
+    const fontRatio = fontSize / SIDEBAR.fontSize;
+    const ascentPad = interpolate(progress.value, [0, 1], [0, SIDEBAR_SHELL_ASCENT_PAD]);
     const stackedShellW = Math.max(cW, sW);
-    const startX = cW;
-    const endX = Math.max(0, (stackedShellW - sW) / 2);
-    const endY = cH + SIDEBAR_STACK_GAP;
+    const startX = cW * fontRatio;
+    const endX = Math.max(0, (stackedShellW - sW) / 2) * fontRatio;
+    const endY = (cH + SIDEBAR_STACK_GAP) * fontRatio + ascentPad;
     const angle = interpolate(progress.value, [0, 1], [0, Math.PI / 2]);
-    const radius = Math.max(cH * 0.9, 16);
+    const radius = Math.max(cH * 0.9, 16) * fontRatio;
     const arcX = startX - radius * (1 - Math.cos(angle));
     const arcY = radius * Math.sin(angle);
     const swingX = interpolate(progress.value, [0, 0.5, 1], [startX, arcX, endX]);
@@ -256,9 +286,9 @@ function AnimatedSidebarWordmark({
       left: 0,
       top: 0,
       fontFamily: fontWordmark,
-      fontSize: SMALL.fontSize,
-      letterSpacing: SMALL.letterSpacing,
-      lineHeight: SIDEBAR_WORDMARK_LINE,
+      fontSize,
+      letterSpacing: SIDEBAR.letterSpacing,
+      lineHeight: SIDEBAR_WORDMARK_LINE * fontRatio,
       textTransform: 'lowercase' as const,
       color: colors.primary,
       transform: [{ translateX: swingX }, { translateY: swingY }, { rotate: `${rotate}deg` }],
@@ -270,13 +300,28 @@ function AnimatedSidebarWordmark({
     opacity: 0,
     pointerEvents: 'none' as const,
     fontFamily: fontWordmark,
-    fontSize: SMALL.fontSize,
-    letterSpacing: SMALL.letterSpacing,
+    fontSize: SIDEBAR.fontSize,
+    letterSpacing: SIDEBAR.letterSpacing,
     textTransform: 'lowercase' as const,
   };
 
+  // Absolute "side" does not contribute to layout height — keep a stacked floor so
+  // parent overflow clips (sidebar rail) cannot slice the lockup to a single line.
+  const collapsedMinHeight =
+    SIDEBAR_WORDMARK_LINE * (SIDEBAR_COLLAPSED_FONT_SIZE / SIDEBAR.fontSize) * 2 +
+    SIDEBAR_STACK_GAP +
+    SIDEBAR_SHELL_ASCENT_PAD * 2;
+
   const content = (
-    <Animated.View style={[{ overflow: 'visible' as const, alignSelf: shellAlign }, shellStyle]}>
+    <Animated.View
+      style={[
+        {
+          overflow: 'visible' as const,
+          alignSelf: shellAlign,
+          ...(collapsed ? { minHeight: collapsedMinHeight } : null),
+        },
+        shellStyle,
+      ]}>
       <Text style={measureStyle} onLayout={measureInline('chair')}>
         chair
       </Text>

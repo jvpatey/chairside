@@ -2,7 +2,7 @@
 
 Use this when creating or updating the Chairside listing in App Store Connect.
 
-Replace `<domain>` with your production web origin (e.g. `chairside.app`).
+Production origin: **`chairsidedental.app`** (replace `<domain>` only if you use a different host).
 
 ## App information
 
@@ -71,26 +71,74 @@ Store PNGs outside the repo or in a private `marketing/` folder if desired.
 
 ## App Review information
 
-**Notes for reviewer**
+**Notes for reviewer** (paste into App Store Connect → App Review Information → Notes)
 
 ```
-Chairside is a B2B staffing app for dental clinics and dental professionals in Canada.
+Chairside is a dental staffing platform for clinics and dental professionals in Canada. Primary use case: same-day fill-in coverage by text (SMS), with a companion app for details, messaging, and permanent roles. Two account types: Clinic (post fill-ins and roles) and Worker (receive fill-in texts, request cover, apply to roles). Both test accounts below have completed onboarding and are ready to use.
 
-Test accounts (provide real credentials before submit):
-- Clinic: clinic-review@example.com / <password>
-- Worker: worker-review@example.com / <password>
+SIGN-IN
+Use email and password on the Sign in screen (tap Sign in from the welcome screen). Sign in with Apple and Google are also available on iOS; email/password is the simplest path for review.
 
-Sign in with Apple and Google are available on iOS. Email/password also works.
+The clinic credentials are also entered in the Sign-In Information fields above. Use the worker credentials below to test the professional experience.
 
-Account deletion: Profile → Account → Delete account (two-step confirmation).
+CLINIC TEST ACCOUNT
+Email: apple-review-clinic@chairside.com
+Password: password
 
-Push notifications require physical device; in-app notifications work in simulator.
+After sign-in you will land on the clinic dashboard. Suggested flows:
 
-Support: https://<domain>/support
-Privacy: https://<domain>/privacy
+• Dashboard: clinic overview
+• Post a fill-in: Fill-ins tab → post a fill-in (same-day / short-notice)
+• Post a role: Roles tab → post a role (permanent roles are free, unlimited)
+• Applications: review cover requests / applicants
+• Messages: in-app messaging with candidates
+• Profile → Fill-in credits: free fill-in allowance and pay-per-fill-in credits (see In-App Purchase below)
+• Profile → Text alerts: clinic phone for cover-request texts
+• Profile → Account: settings and deletion
+
+WORKER TEST ACCOUNT
+Email: apple-review-worker@chairside.com
+Password: password
+
+Sign out of the clinic account first (Profile → Account → Sign out on this device), then sign in with the worker account.
+
+After sign-in you will land on the worker home. Suggested flows:
+
+• Fill-ins: pending / confirmed cover requests and nearby fill-ins
+• Roles: browse permanent roles (list and map)
+• Profile → Text alerts: optional SMS for fill-in offers (Reply YES to request cover; clinic confirms)
+• Profile → Profile: photo, resume, and professional background (application kit)
+• Apply / request cover on a posting
+• Messages and application inbox
+• Profile → Account: settings and deletion
+
+ACCOUNT DELETION (Guideline 5.1.1(v))
+Profile → Account → Delete account (two-step confirmation). Available for both clinic and worker accounts. Please do not delete these review accounts; contact us if you need a disposable account.
+
+PUSH NOTIFICATIONS
+Push requires a physical device and notification permission. In-app notifications work without push. Review can be completed using in-app notifications only.
+
+IN-APP PURCHASE (consumable — not a subscription)
+There is no auto-renewable subscription. Clinics buy consumable fill-in credits:
+
+• Product ID: fill_in_credit_single
+• Type: Consumable
+• Price: CA$4.99 (one credit = one live fill-in after the free allowance)
+
+Dental professionals are always free. Permanent role posting is free with no limits. Each clinic (or each location in a group) starts with free fill-ins; additional fill-ins use one credit when published.
+
+Profile → Fill-in credits shows balance and Buy 1 fill-in credit (StoreKit / RevenueCat). Core hire / apply / message flows do not require a purchase. Please do not complete a paid purchase for review unless needed to validate IAP.
+
+LOCATION
+The app may request location when using the map. Location is optional; browsing still works with profile addresses already on file.
+
+SUPPORT & LEGAL
+Support: https://chairsidedental.app/support
+Privacy: https://chairsidedental.app/privacy
+Terms: https://chairsidedental.app/terms
 ```
 
-Create dedicated review accounts with completed onboarding (clinic setup + worker setup + application kit).
+Create dedicated review accounts with completed onboarding (clinic setup + worker setup + application kit). Confirm the clinic account has unused free fill-ins (or credits) so reviewers can post a fill-in without buying.
 
 ## App Privacy (nutrition labels)
 
@@ -105,12 +153,13 @@ Answer based on actual data collection. Summary for Chairside:
 | Photos/videos | Yes | Yes | Profile, logos | Supabase storage |
 | Other user content | Yes | Yes | Applications, messages | Supabase |
 | User ID | Yes | Yes | Account | Supabase |
-| Product interaction | Yes | Yes | Notifications | Pingram |
+| Product interaction | Yes | Yes | Notifications, analytics | Pingram, PostHog |
+| Purchase history | Yes | Yes | Fill-in credit billing | RevenueCat, Apple, Stripe |
 | Crash data | If enabled later | — | — | — |
 
-**Tracking:** No — we do not track users across apps for advertising.
+**Tracking:** No — we do not track users across apps for advertising. PostHog is used for first-party product analytics and session recordings (typed inputs masked).
 
-**Third-party SDKs to disclose:** Supabase, Mapbox, Pingram, Apple Sign In, Google Sign In.
+**Third-party SDKs to disclose:** Supabase, Mapbox, Pingram, Expo Push, RevenueCat, PostHog, Apple Sign In, Google Sign In, Stripe (web billing).
 
 ## Encryption
 
@@ -133,82 +182,19 @@ Apple only returns the user’s name on the **first** authorization for that App
 
 To re-test first-time name delivery on TestFlight: **Settings → Apple ID → Sign in with Apple → Chairside → Stop Using**, then Sign in with Apple again.
 
-## Subscriptions (Clinic + Group)
+## In-App Purchase — fill-in credits
 
-Create **two** auto-renewable subscription groups. Product IDs must match [`packages/config/src/billing.ts`](../packages/config/src/billing.ts).
+There is **no subscription**. Clinics buy consumable fill-in credits.
 
-> **Burned IDs:** Apple permanently reserves deleted **product IDs**. If you created Clinic Plans at old prices, create new **`_v2`** SKUs (below) instead of reusing `clinic_starter_monthly`, etc.
->
-> **Reference names** (ASC internal label) must also be **unique app-wide** — including on deleted subscriptions. When recreating SKUs, suffix reference names with **`v2`** (e.g. `Clinic Starter Monthly v2`). Reference names are not used in code; only **product IDs** must match `billing.ts`.
+| Product ID | Type | Price | Notes |
+| ---------- | ---- | ----- | ----- |
+| `fill_in_credit_single` | Consumable | CA$4.99 | Already live in ASC + RevenueCat |
 
-### All product IDs & prices (CAD)
+Attach the consumable to the app version you submit. Map it in RevenueCat so `revenuecat-webhook` can grant credits (`grant_fill_in_credits`). See [APP_STORE_RELEASE.md](./APP_STORE_RELEASE.md) and [WEB_BILLING.md](./WEB_BILLING.md).
 
-| Product ID | Reference name (ASC internal) | Group | Duration | Price |
-| ---------- | ----------------------------- | ----- | -------- | ----- |
-| `clinic_starter_monthly_v2` | Clinic Starter Monthly v2 | Clinic Plans | 1 month | $59.99 |
-| `clinic_starter_yearly_v2` | Clinic Starter Yearly v2 | Clinic Plans | 1 year | $599.99 |
-| `clinic_pro_monthly_v2` | Clinic Pro Monthly v2 | Clinic Plans | 1 month | $99.99 |
-| `clinic_pro_yearly_v2` | Clinic Pro Yearly v2 | Clinic Plans | 1 year | $999.99 |
-| `group_starter_monthly` | Group Starter Monthly v2 | Group Plans | 1 month | $129.99 |
-| `group_starter_yearly_v2` | Group Starter Yearly v2 | Group Plans | 1 year | $1,199.99 |
-| `group_pro_monthly` | Group Pro Monthly v2 | Group Plans | 1 month | $199.99 |
-| `group_pro_yearly` | Group Pro Yearly v2 | Group Plans | 1 year | $1,399.99 |
+**Review note:** Workers and permanent role posting are free. Each clinic (or each location in a group) gets a free fill-in allowance; additional fill-ins use one credit charged when the fill-in goes live.
 
-### Subscription ranking
-
-**Clinic Plans** (highest → lowest):
-
-1. `clinic_pro_yearly_v2`
-2. `clinic_pro_monthly_v2`
-3. `clinic_starter_yearly_v2`
-4. `clinic_starter_monthly_v2`
-
-**Group Plans** (highest → lowest):
-
-1. `group_pro_yearly`
-2. `group_pro_monthly`
-3. `group_starter_yearly_v2`
-4. `group_starter_monthly`
-
-### Localization (English — Canada)
-
-Set **Subscription Duration** in ASC separately (1 month / 1 year). Use the same **Display Name** for monthly and yearly pairs.
-
-**Description** field is limited to **55 characters** in App Store Connect.
-
-#### Clinic Starter (`clinic_starter_monthly_v2` / `clinic_starter_yearly_v2`)
-
-| Field | Copy |
-| ----- | ---- |
-| **Reference name** (internal) | **Clinic Starter Monthly v2** / **Clinic Starter Yearly v2** |
-| **Display name** | Clinic Starter |
-| **Description** (≤55 chars) | `5 roles & fill-ins, screening, CRM & outreach` (45) |
-
-#### Clinic Pro (`clinic_pro_monthly_v2` / `clinic_pro_yearly_v2`)
-
-| Field | Copy |
-| ----- | ---- |
-| **Reference name** (internal) | **Clinic Pro Monthly v2** / **Clinic Pro Yearly v2** |
-| **Display name** | Clinic Pro |
-| **Description** (≤55 chars) | `Unlimited posts, insights, bulk outreach & badge` (48) |
-
-#### Group Starter (`group_starter_monthly` / `group_starter_yearly_v2`)
-
-| Field | Copy |
-| ----- | ---- |
-| **Reference name** (internal) | **Group Starter Monthly v2** / **Group Starter Yearly v2** |
-| **Display name** | Group Starter |
-| **Description** (≤55 chars) | `5 locations, 3 managers, org-wide hiring tools` (46) |
-
-#### Group Pro (`group_pro_monthly` / `group_pro_yearly`)
-
-| Field | Copy |
-| ----- | ---- |
-| **Reference name** (internal) | **Group Pro Monthly v2** / **Group Pro Yearly v2** |
-| **Display name** | Group Pro |
-| **Description** (≤55 chars) | `Unlimited locations, managers & org-wide hiring` (47) |
-
-Attach both groups to the app version you submit. Map all products in RevenueCat to entitlements `clinic_starter`, `clinic_pro`, `clinic_group_starter`, and `clinic_group_pro`. Full runbook: [APP_STORE_RELEASE.md](./APP_STORE_RELEASE.md) and [WEB_BILLING.md](./WEB_BILLING.md).
+Do **not** create Clinic/Group subscription groups for launch. Legacy subscription SKUs (if any remain in ASC) are retired and should not be attached to new versions.
 
 ## After approval
 

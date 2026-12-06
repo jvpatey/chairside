@@ -4,7 +4,7 @@ import { Pressable, Text, type TextStyle, View } from 'react-native';
 import { ChairsideWordmark } from '@/components/brand/ChairsideWordmark';
 import { PUBLIC_LEGAL_PATHS } from '@/constants/legal';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
-import { CONTENT_MAX_WIDTH } from '@/lib/breakpoints';
+import { CONTENT_MAX_WIDTH, getMarketingPageGutter } from '@/lib/breakpoints';
 import { navigateToWelcome } from '@/lib/publicRoutes';
 import {
   webHover,
@@ -97,8 +97,9 @@ function FooterColumn({ title, children }: { title: string; children: React.Reac
 }
 
 export function WebMarketingFooter() {
-  const { isWide, isTablet } = useResponsiveLayout();
+  const { isWide, isTablet, width } = useResponsiveLayout();
   const linkRow = isWide || isTablet;
+  const pageGutter = getMarketingPageGutter(width);
 
   const styles = useThemedStyles(({ colors, spacing, isDark }) => ({
     outer: {
@@ -117,7 +118,7 @@ export function WebMarketingFooter() {
       maxWidth: CONTENT_MAX_WIDTH.xwide,
       width: '100%' as const,
       alignSelf: 'center' as const,
-      paddingHorizontal: spacing.lg,
+      paddingHorizontal: pageGutter,
       paddingTop: spacing.xl * 1.5,
       paddingBottom: spacing.xl,
     },

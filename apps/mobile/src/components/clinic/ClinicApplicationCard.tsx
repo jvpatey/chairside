@@ -35,7 +35,6 @@ type ClinicApplicationCardProps = {
   roleJobId?: string;
   /** When set, Back restores Applications split view with this role selected. */
   selectJobId?: string;
-  hasUnreadMessages?: boolean;
   embedded?: boolean;
 };
 
@@ -57,7 +56,6 @@ function buildQualificationsLine(
 
 function buildContextLine(
   application: ClinicApplication,
-  hasUnreadMessages: boolean,
   workerDeleted: boolean,
 ): string | null {
   const relativeAge = formatRelativeApplicationAge(application.created_at);
@@ -99,7 +97,6 @@ function buildContextLine(
     interviewLabel ? interviewLabel : null,
     appliedLabel,
     locationLabel,
-    hasUnreadMessages ? 'New message' : null,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -134,7 +131,6 @@ export function ClinicApplicationCard({
   returnTo = 'applications-tab',
   roleJobId,
   selectJobId,
-  hasUnreadMessages = false,
   embedded = false,
 }: ClinicApplicationCardProps) {
   const { colors } = useTheme();
@@ -149,7 +145,7 @@ export function ClinicApplicationCard({
   const applicantName = getApplicantDisplayName(application);
   const photoUri = useWorkerPhotoUri(workerDeleted ? null : application.worker_photo_storage_path);
   const qualificationsLine = buildQualificationsLine(application, roleJobId);
-  const contextLine = buildContextLine(application, hasUnreadMessages, workerDeleted);
+  const contextLine = buildContextLine(application, workerDeleted);
   const postContextLine = !roleJobId ? application.post_title?.trim() || null : null;
   const statusLabel = getClinicApplicationStatusLabel(application);
   const screeningOutcome =

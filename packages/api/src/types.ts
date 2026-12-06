@@ -96,6 +96,8 @@ export type ShiftPostRow = {
   shift_date: string | null;
   start_time: string | null;
   end_time: string | null;
+  /** Clinic fill-in where hours are to be discussed (times are null). */
+  hours_tbd?: boolean;
   compensation: string | null;
   urgency: string;
   description: string | null;
@@ -904,9 +906,6 @@ export type Database = {
           location_count: number;
           max_locations: number | null;
           can_add_location: boolean;
-          manager_count: number;
-          max_managers: number | null;
-          can_add_manager: boolean;
           current_period_end: string | null;
         };
       };
@@ -930,44 +929,6 @@ export type Database = {
       get_clinic_organization_id_for_user: {
         Args: { p_user_id?: string };
         Returns: string | null;
-      };
-      create_clinic_manager_invitation: {
-        Args: {
-          p_organization_id: string;
-          p_email: string;
-          p_display_name?: string | null;
-          p_title?: string | null;
-          p_location_ids?: string[];
-          p_expires_in_hours?: number;
-        };
-        Returns: Database['public']['Tables']['clinic_invitations']['Row'];
-      };
-      preview_clinic_manager_invitation: {
-        Args: { p_token: string };
-        Returns: Record<string, unknown>;
-      };
-      resend_clinic_manager_invitation: {
-        Args: { p_invitation_id: string };
-        Returns: Database['public']['Tables']['clinic_invitations']['Row'];
-      };
-      accept_clinic_manager_invitation: {
-        Args: { p_token: string };
-        Returns: Database['public']['Tables']['clinic_memberships']['Row'];
-      };
-      revoke_clinic_manager_invitation: {
-        Args: { p_invitation_id: string };
-        Returns: undefined;
-      };
-      remove_clinic_manager: {
-        Args: { p_membership_id: string };
-        Returns: undefined;
-      };
-      transfer_clinic_organization_ownership: {
-        Args: {
-          p_organization_id: string;
-          p_new_owner_membership_id: string;
-        };
-        Returns: undefined;
       };
       request_application_kit: {
         Args: { application_id: string };
@@ -1075,6 +1036,36 @@ export type Database = {
       get_public_listing: {
         Args: { p_kind: string; p_id: string };
         Returns: Record<string, unknown> | null;
+      };
+      get_fill_in_pricing_state: {
+        Args: { p_location_id?: string | null };
+        Returns: {
+          free_allowance: number;
+          free_remaining: number;
+          credit_balance: number;
+          can_publish_fill_in: boolean;
+        };
+      };
+      close_shift_post: {
+        Args: { p_shift_post_id: string };
+        Returns: { refunded: boolean };
+      };
+      grant_fill_in_credits: {
+        Args: { p_clinic_id: string; p_quantity: number; p_external_ref: string };
+        Returns: undefined;
+      };
+      get_confirmed_fill_in_worker_contact: {
+        Args: { p_application_id: string };
+        Returns: { phone: string | null; email: string | null }[];
+      };
+      get_confirmed_fill_in_clinic_contact: {
+        Args: { p_application_id: string };
+        Returns: {
+          clinic_name: string | null;
+          contact_name: string | null;
+          phone: string | null;
+          email: string | null;
+        }[];
       };
     };
     Enums: Record<string, never>;

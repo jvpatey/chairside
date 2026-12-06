@@ -3,7 +3,7 @@
 Chairside uses **PostHog** for product analytics across:
 
 - Native iOS / Android (`posthog-react-native`)
-- Web / `chairside.app` (`posthog-js` + Expo Router pageviews)
+- Web / `chairsidedental.app` (`posthog-js` + Expo Router pageviews)
 - Edge SMS paths (`notify`, `pingram-sms-inbound` via HTTP capture)
 
 Vercel Analytics remains enabled on web for anonymous page metrics.

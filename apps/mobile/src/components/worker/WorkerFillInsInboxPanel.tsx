@@ -141,6 +141,7 @@ export function WorkerFillInsInboxPanel({
             <WorkerApplicationListCard
               key={application.id}
               application={application}
+              onUpdated={() => void load()}
               returnTo="fill-ins-tab"
               compact={compact}
             />

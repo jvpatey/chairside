@@ -24,7 +24,8 @@ export function getFillInSmsStatus(profile: WorkerProfile | null): FillInSmsStat
   return {
     fillInsOn,
     smsActive: fillInsOn && optedIn && hasPhone,
-    smsNeedsPhone: fillInsOn && optedIn && !hasPhone,
+    // Fill-ins on without a number can't text anyone, whether or not the SMS switch was saved.
+    smsNeedsPhone: fillInsOn && !hasPhone,
   };
 }
 

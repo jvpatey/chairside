@@ -1,13 +1,8 @@
-import { ClinicMessagesInboxPanel } from '@/components/messaging/ClinicMessagesInboxPanel';
-import { MessageSplitView } from '@/components/messaging/MessageSplitView';
-import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import { Redirect } from 'expo-router';
 
-export default function ClinicMessagesScreen() {
-  const { isTablet } = useResponsiveLayout();
+import { CLINIC_HOME } from '@/lib/routing';
 
-  if (isTablet) {
-    return <MessageSplitView role="clinic" />;
-  }
-
-  return <ClinicMessagesInboxPanel />;
+/** In-app messaging has been removed; keep old links from landing on a dead screen. */
+export default function ClinicMessagingRemovedRedirect() {
+  return <Redirect href={CLINIC_HOME} />;
 }

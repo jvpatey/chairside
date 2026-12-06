@@ -86,9 +86,16 @@ export async function uploadWorkerPhotoFromBase64(
     await supabase.storage.from(PHOTO_BUCKET).remove([existingStoragePath]);
   }
 
+  // React Native: storage uploads must send an ArrayBuffer — a raw Uint8Array
+  // body can stall the request (see @supabase/storage-js upload docs).
+  const uploadBody = bytes.buffer.slice(
+    bytes.byteOffset,
+    bytes.byteOffset + bytes.byteLength,
+  ) as ArrayBuffer;
+
   const { error: uploadError } = await supabase.storage
     .from(PHOTO_BUCKET)
-    .upload(storagePath, bytes, {
+    .upload(storagePath, uploadBody, {
       upsert: true,
       contentType: normalizedType,
     });

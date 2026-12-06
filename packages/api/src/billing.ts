@@ -43,9 +43,6 @@ export type ClinicBillingState = {
   locationCount: number;
   maxLocations: number | null;
   canAddLocation: boolean;
-  managerCount: number;
-  maxManagers: number | null;
-  canAddManager: boolean;
   currentPeriodEnd: string | null;
 };
 
@@ -82,9 +79,6 @@ type ClinicBillingStateRow = {
   location_count?: number;
   max_locations?: number | null;
   can_add_location?: boolean;
-  manager_count?: number;
-  max_managers?: number | null;
-  can_add_manager?: boolean;
   current_period_end: string | null;
 };
 
@@ -126,9 +120,6 @@ function mapClinicBillingState(row: ClinicBillingStateRow): ClinicBillingState {
     locationCount: row.location_count ?? 0,
     maxLocations: row.max_locations === undefined ? 1 : row.max_locations,
     canAddLocation: row.can_add_location ?? true,
-    managerCount: row.manager_count ?? 0,
-    maxManagers: row.max_managers === undefined ? 0 : row.max_managers,
-    canAddManager: row.can_add_manager ?? false,
     currentPeriodEnd: row.current_period_end,
   };
 }
@@ -142,7 +133,6 @@ export function isClinicBillingLimitError(message: string): boolean {
     normalized.includes('direct fill-in outreach requires a paid clinic plan') ||
     normalized.includes('sms fill-in alerts require a paid clinic plan') ||
     normalized.includes('location limit reached') ||
-    normalized.includes('manager limit reached') ||
     normalized.includes('screening questions require a paid clinic plan') ||
     normalized.includes('crm notes and follow-ups require a paid clinic plan') ||
     normalized.includes('application pdf export requires a paid clinic plan') ||
@@ -152,7 +142,8 @@ export function isClinicBillingLimitError(message: string): boolean {
     normalized.includes('open inquiries require a pro plan') ||
     normalized.includes('custom screening question limit reached') ||
     normalized.includes('hiring insights require a pro plan') ||
-    normalized.includes('bulk fill-in outreach requires a pro plan')
+    normalized.includes('bulk fill-in outreach requires a pro plan') ||
+    normalized.includes('no fill-in credits left')
   );
 }
 
@@ -247,6 +238,39 @@ export async function getClinicBillingState(
 
   if (error) throwWithMessage(error, 'Could not load billing state.');
   return mapClinicBillingState(data as ClinicBillingStateRow);
+}
+
+/** Per-post fill-in state (free posts left and paid credit balance). See migration 144. */
+export type FillInPricingState = {
+  freeAllowance: number;
+  freeRemaining: number;
+  creditBalance: number;
+  canPublishFillIn: boolean;
+};
+
+type FillInPricingStateRow = {
+  free_allowance: number;
+  free_remaining: number;
+  credit_balance: number;
+  can_publish_fill_in: boolean;
+};
+
+export async function getFillInPricingState(
+  locationId?: string | null,
+): Promise<FillInPricingState> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.rpc('get_fill_in_pricing_state', {
+    p_location_id: locationId ?? null,
+  });
+
+  if (error) throwWithMessage(error, 'Could not load fill-in pricing.');
+  const row = data as FillInPricingStateRow;
+  return {
+    freeAllowance: row.free_allowance,
+    freeRemaining: row.free_remaining,
+    creditBalance: row.credit_balance,
+    canPublishFillIn: row.can_publish_fill_in,
+  };
 }
 
 export async function getClinicPlanMap(

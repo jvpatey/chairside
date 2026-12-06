@@ -100,6 +100,11 @@ const TYPE_META: Record<string, NotificationDisplayMeta> = {
     accent: 'urgent',
     subtitle: 'New fill-in',
   },
+  fill_in_cancelled_by_worker: {
+    icon: 'close-circle-outline',
+    accent: 'destructive',
+    subtitle: 'Fill-in cancelled',
+  },
   job_posted: {
     icon: 'briefcase-outline',
     accent: 'secondary',

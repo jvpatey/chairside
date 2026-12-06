@@ -1,3 +1,4 @@
+import { FILL_IN_FREE_POSTS_PER_CLINIC, FILL_IN_PRICE_CAD } from '@chairside/config';
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { LayoutAnimation, Platform, Pressable, Text, UIManager, View } from 'react-native';
@@ -16,9 +17,9 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
 const FAQ_ITEMS = [
   {
     id: 'free-tier',
-    question: 'Is Chairside free to use?',
+    question: 'How much does Chairside cost?',
     answer:
-      'Yes. Chairside is currently free for both dental clinics and dental professionals — post fill-in shifts and permanent roles with no limits.',
+      `There is no subscription. Professionals use Chairside free. Clinics post roles for free. Each clinic gets ${FILL_IN_FREE_POSTS_PER_CLINIC} free fill-ins to start, then each fill-in is CA$${FILL_IN_PRICE_CAD.toFixed(2)}, charged only when it goes live.`,
   },
   {
     id: 'who-can-join',
@@ -42,13 +43,13 @@ const FAQ_ITEMS = [
     id: 'roles',
     question: 'What about permanent roles?',
     answer:
-      'Permanent roles stay lightweight: clinics can post openings for awareness, and professionals can apply. Fill-ins are the SMS-first product; roles are not part of the text handshake.',
+      'Posting a permanent role is free, with no limits. Professionals can apply to roles. Fill-ins are the text-based product; roles are not part of the text handshake.',
   },
   {
     id: 'groups',
     question: 'Can multi-location groups use Chairside?',
     answer:
-      'Yes. Dental groups can manage multiple clinic locations, invite managers, and coordinate coverage and hiring from one place.',
+      `Yes. Dental groups can manage multiple clinic locations from one login. Each location gets ${FILL_IN_FREE_POSTS_PER_CLINIC} free fill-ins, then each fill-in is CA$${FILL_IN_PRICE_CAD.toFixed(2)}, charged only when it goes live.`,
   },
 ] as const;
 

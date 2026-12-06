@@ -19,7 +19,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ios: {
       ...base.ios,
       bundleIdentifier: base.ios?.bundleIdentifier ?? 'com.chairside.app',
-      associatedDomains: ['applinks:chairside.app'],
+      associatedDomains: ['applinks:chairsidedental.app', 'applinks:chairside.app'],
       entitlements: {
         ...(typeof base.ios?.entitlements === 'object' ? base.ios.entitlements : {}),
         'aps-environment': apsEnvironment,
@@ -44,8 +44,23 @@ export default ({ config }: ConfigContext): ExpoConfig => {
           data: [
             {
               scheme: 'https',
-              host: 'chairside.app',
-              pathPrefix: '/accept-invite',
+              host: 'chairsidedental.app',
+              pathPrefix: '/auth/callback',
+            },
+            {
+              scheme: 'https',
+              host: 'chairsidedental.app',
+              pathPrefix: '/f',
+            },
+            {
+              scheme: 'https',
+              host: 'chairsidedental.app',
+              pathPrefix: '/j',
+            },
+            {
+              scheme: 'https',
+              host: 'chairsidedental.app',
+              pathPrefix: '/a',
             },
             {
               scheme: 'https',

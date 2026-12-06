@@ -3,14 +3,20 @@ import { formatApplicationDate } from '@chairside/config';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 
 import { ApplicationCardBadge } from '@/components/ui/ApplicationCardBadge';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import { WorkerApplicationStatusLabel } from '@/components/matching/ApplicationStatusBadge';
 import { ClinicPostHeader } from '@/components/worker/ClinicPostHeader';
+import { WorkerConfirmedFillInCard } from '@/components/worker/WorkerConfirmedFillInCard';
+import { WorkerShiftApplicationCard } from '@/components/worker/WorkerShiftApplicationCard';
 import { useApplicationTabBadge } from '@/contexts/ApplicationTabBadgeContext';
-import { getWorkerApplicationRoute, type WorkerApplicationReturnTarget } from '@/lib/routing';
+import {
+  getWorkerApplicationRoute,
+  getWorkerShiftDetailRoute,
+  type WorkerApplicationReturnTarget,
+} from '@/lib/routing';
 import {
   formatWorkerApplicationCardLocation,
   getWorkerApplicationCardDetail,
@@ -21,22 +27,23 @@ import { useTheme, useThemedStyles } from '@/theme';
 
 type WorkerApplicationListCardProps = {
   application: WorkerApplication;
-  hasUnreadMessages?: boolean;
   returnTo?: WorkerApplicationReturnTarget;
   compact?: boolean;
   embedded?: boolean;
   selected?: boolean;
   onSelect?: (applicationId: string) => void;
+  /** Refresh the list after an inline action (e.g. cancelling a confirmed fill-in). */
+  onUpdated?: () => void;
 };
 
 export function WorkerApplicationListCard({
   application,
-  hasUnreadMessages = false,
   returnTo = 'applications-tab',
   compact = false,
   embedded = false,
   selected = false,
   onSelect,
+  onUpdated,
 }: WorkerApplicationListCardProps) {
   const { colors } = useTheme();
   const { isApplicationHighlighted, markApplicationSeen } = useApplicationTabBadge();
@@ -58,12 +65,6 @@ export function WorkerApplicationListCard({
       justifyContent: 'flex-end',
       gap: spacing.sm,
     },
-    unread: {
-      ...typography.subtitle,
-      fontSize: 13,
-      fontWeight: '600',
-      color: colors.tertiary,
-    },
     accessory: {
       alignItems: 'flex-end',
       gap: spacing.xs,
@@ -72,6 +73,44 @@ export function WorkerApplicationListCard({
       padding: spacing.md,
     },
   }));
+
+  if (isConfirmedShift) {
+    return (
+      <WorkerConfirmedFillInCard
+        application={application}
+        embedded={embedded}
+        onUpdated={onUpdated}
+        selected={selected}
+        onSelect={
+          onSelect
+            ? () => {
+                if (hasApplicationUpdate) void markApplicationSeen(application.id);
+                onSelect(application.id);
+              }
+            : undefined
+        }
+      />
+    );
+  }
+
+  if (isShift) {
+    return (
+      <WorkerShiftApplicationCard
+        application={application}
+        embedded={embedded}
+        onUpdated={onUpdated}
+        selected={selected}
+        onSelect={
+          onSelect
+            ? () => {
+                if (hasApplicationUpdate) void markApplicationSeen(application.id);
+                onSelect(application.id);
+              }
+            : undefined
+        }
+      />
+    );
+  }
 
   const location = formatWorkerApplicationCardLocation(application);
   const shiftDisplay = isShift ? getWorkerShiftApplicationCardDisplay(application) : null;
@@ -89,6 +128,18 @@ export function WorkerApplicationListCard({
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (hasApplicationUpdate) {
       void markApplicationSeen(application.id);
+    }
+    if (application.post_type === 'shift' && application.shift_post_id) {
+      // Fill-in requests open the fill-in page directly (no application-detail hop).
+      router.push(
+        getWorkerShiftDetailRoute(
+          application.shift_post_id,
+          returnTo === 'dashboard-fill-ins' || returnTo === 'dashboard-applications'
+            ? 'dashboard-fill-ins'
+            : 'fill-ins-tab',
+        ),
+      );
+      return;
     }
     if (onSelect) {
       onSelect(application.id);
@@ -154,11 +205,8 @@ export function WorkerApplicationListCard({
 
       {!compact ? (
         <View style={styles.trailingRow}>
-          {hasUnreadMessages ? <Text style={styles.unread}>New message</Text> : null}
           <Ionicons name="chevron-forward" size={18} color={colors.labelTertiary} />
         </View>
-      ) : hasUnreadMessages ? (
-        <Text style={styles.unread}>New message</Text>
       ) : null}
     </SurfaceCard>
   );

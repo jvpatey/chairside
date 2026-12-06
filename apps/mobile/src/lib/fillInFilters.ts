@@ -1,10 +1,11 @@
 import type { ShiftPost, WorkerApplication } from '@chairside/api';
+import { isWorkerFillInCoverRequestActive } from '@chairside/config';
 
 import { parseISODate, startOfDay, todayISO } from '@/lib/dates';
 import type { RoleTypeFilter, ShiftDateFilter, ShiftStatusFilter } from '@/lib/postingFilters';
 import { filterShiftPosts } from '@/lib/postingFilters';
 
-export type FillInsListMode = 'active' | 'history';
+export type FillInsListMode = 'active' | 'drafts' | 'history';
 export type FillInsTabMode = 'open' | 'pending' | 'confirmed' | 'history';
 
 const IN_PROGRESS_STATUSES = ['applied', 'reviewed', 'in_progress'] as const;
@@ -59,7 +60,10 @@ export function isExpiredLiveShift(shift: Pick<ShiftPost, 'status' | 'shift_date
 /** Which fill-ins inbox tab should stay selected for a given shift application. */
 export function resolveWorkerFillInsTabMode(
   application:
-    | Pick<WorkerApplication, 'status' | 'shift_date' | 'status_closed_by'>
+    | Pick<
+        WorkerApplication,
+        'status' | 'shift_date' | 'status_closed_by' | 'post_status' | 'shift_post_id'
+      >
     | null
     | undefined,
 ): Exclude<FillInsTabMode, 'open'> {
@@ -70,6 +74,7 @@ export function resolveWorkerFillInsTabMode(
   }
 
   if (
+    isWorkerFillInCoverRequestActive(application) &&
     IN_PROGRESS_STATUSES.includes(application.status as (typeof IN_PROGRESS_STATUSES)[number]) &&
     isTodayOrUpcomingShiftDate(application.shift_date)
   ) {
@@ -77,6 +82,19 @@ export function resolveWorkerFillInsTabMode(
   }
 
   return 'history';
+}
+
+/**
+ * Default Fill-ins hub tab: prefer upcoming confirmed, then in-progress requests,
+ * otherwise Nearby. Deep-link `?tab=` should still win at the screen.
+ */
+export function resolveDefaultWorkerFillInsHubTab(counts: {
+  upcomingConfirmed: number;
+  upcomingPending: number;
+}): FillInsTabMode {
+  if (counts.upcomingConfirmed > 0) return 'confirmed';
+  if (counts.upcomingPending > 0) return 'pending';
+  return 'open';
 }
 
 function compareShiftApplicationsByDateAsc(a: WorkerApplication, b: WorkerApplication): number {
@@ -103,6 +121,7 @@ export function partitionWorkerShiftApplications(applications: WorkerApplication
   const upcomingInProgress = applications
     .filter(
       (application) =>
+        isWorkerFillInCoverRequestActive(application) &&
         IN_PROGRESS_STATUSES.includes(application.status as (typeof IN_PROGRESS_STATUSES)[number]) &&
         isTodayOrUpcomingShiftDate(application.shift_date),
     )
@@ -127,6 +146,7 @@ export function partitionWorkerShiftApplications(applications: WorkerApplication
   const pastInProgress = applications
     .filter(
       (application) =>
+        isWorkerFillInCoverRequestActive(application) &&
         IN_PROGRESS_STATUSES.includes(application.status as (typeof IN_PROGRESS_STATUSES)[number]) &&
         isPastShiftDate(application.shift_date),
     )
@@ -148,8 +168,7 @@ export function isHistoryShift(shift: ShiftPost): boolean {
   return (
     isPastShiftDate(shift.shift_date) ||
     shift.status === 'filled' ||
-    shift.status === 'closed' ||
-    shift.status === 'draft'
+    shift.status === 'closed'
   );
 }
 
@@ -164,6 +183,16 @@ export function filterShiftPostsForFillInsListMode(
     return filterShiftPosts(shifts, 'open', roleTypeFilter, 'all').filter((shift) =>
       isTodayOrUpcomingShiftDate(shift.shift_date),
     );
+  }
+
+  if (mode === 'drafts') {
+    // Work in progress: most recently edited first, regardless of shift date.
+    return filterShiftPosts(shifts, 'all', roleTypeFilter, 'all')
+      .filter((shift) => shift.status === 'draft')
+      .sort(
+        (a, b) =>
+          b.updated_at.localeCompare(a.updated_at) || b.created_at.localeCompare(a.created_at),
+      );
   }
 
   return filterShiftPosts(shifts, statusFilter, roleTypeFilter, dateFilter)
@@ -182,6 +211,7 @@ export function countActiveFillIns(shifts: ShiftPost[]): number {
 
 export const FILL_INS_LIST_MODE_OPTIONS: { value: FillInsListMode; label: string }[] = [
   { value: 'active', label: 'Active' },
+  { value: 'drafts', label: 'Drafts' },
   { value: 'history', label: 'History' },
 ];
 

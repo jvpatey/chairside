@@ -88,12 +88,12 @@ function cancelledFillInSummary(
     return audience === 'worker'
       ? {
           headline: 'Shift cancelled',
-          description: 'You cancelled this confirmed fill-in.',
+          description: note ?? 'You cancelled this confirmed fill-in.',
           variant: 'default',
         }
       : {
           headline: 'Candidate cancelled shift',
-          description: 'The candidate cancelled this confirmed fill-in.',
+          description: note ?? 'The candidate cancelled this confirmed fill-in.',
           nextStep: 'The fill-in has been reopened for new cover requests.',
           variant: 'default',
         };

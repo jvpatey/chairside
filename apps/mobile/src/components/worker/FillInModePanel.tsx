@@ -7,10 +7,11 @@ import {
 } from '@chairside/api';
 import { normalizePhoneForStorage, type FillInNotificationMode } from '@chairside/config';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { AuthField } from '@/components/onboarding/AuthField';
-import { OnboardingButton } from '@/components/onboarding/OnboardingButton';
+import { TextAlertsPhoneActions } from '@/components/text-alerts/TextAlertsPhoneActions';
+import { TextAlertsPhoneEditor } from '@/components/text-alerts/TextAlertsPhoneEditor';
+import { TextAlertsPhoneStatus } from '@/components/text-alerts/TextAlertsPhoneStatus';
 import { FadeSwap } from '@/components/ui/FadeSwap';
 import { SettingsToggleRow } from '@/components/ui/SettingsToggleRow';
 import { useAuth } from '@/contexts/AuthContext';
@@ -22,9 +23,8 @@ import {
   getFillInTextAlertsState,
   isFillInTextAlertsSwitchOn,
 } from '@/lib/fillInTextAlerts';
-import { formatPhoneNumber, PHONE_NUMBER_PLACEHOLDER } from '@/lib/phone';
-import { webHover, webPointer } from '@/lib/webPressableStyles';
-import { fontSemibold, radii, spacing, useTheme, useThemedStyles } from '@/theme';
+import { formatPhoneNumber } from '@/lib/phone';
+import { radii, spacing, useTheme, useThemedStyles } from '@/theme';
 
 type FillInModePanelProps = {
   showNotificationOptions?: boolean;
@@ -140,82 +140,21 @@ export function FillInModePanel({
       overflow: 'hidden',
     },
     grouped: {
-      gap: spacing.xs,
+      gap: spacing.md,
     },
     primarySection: {
       paddingHorizontal: isGrouped ? 0 : spacing.md,
       paddingVertical: isGrouped ? 0 : spacing.md,
     },
-    phoneBlock: { gap: spacing.sm, paddingTop: spacing.xs, paddingBottom: spacing.xs },
+    phoneBlock: {
+      gap: spacing.md,
+      paddingTop: spacing.xs,
+    },
     helper: {
       ...typography.subtitle,
       fontSize: 12,
       lineHeight: 17,
       color: colors.labelTertiary,
-    },
-    errorText: {
-      fontSize: 13,
-      lineHeight: 18,
-      fontWeight: '600',
-      color: colors.destructive,
-    },
-    phoneSummary: {
-      gap: 4,
-      paddingTop: spacing.sm,
-      paddingBottom: spacing.xs,
-    },
-    phoneSummaryTop: {
-      flexDirection: 'row' as const,
-      alignItems: 'center' as const,
-      justifyContent: 'space-between' as const,
-      gap: spacing.sm,
-    },
-    phoneSummaryLabel: {
-      fontSize: 13,
-      lineHeight: 18,
-      fontFamily: fontSemibold,
-      fontWeight: '600' as const,
-      color: colors.labelTertiary,
-    },
-    phoneSummaryValue: {
-      fontSize: 17,
-      lineHeight: 22,
-      fontFamily: fontSemibold,
-      fontWeight: '600' as const,
-      color: colors.labelPrimary,
-      letterSpacing: -0.2,
-    },
-    phoneActions: {
-      flexDirection: 'row' as const,
-      alignItems: 'center' as const,
-      gap: spacing.md,
-    },
-    changeLink: {
-      ...webPointer(),
-    },
-    changeLinkText: {
-      fontSize: 14,
-      lineHeight: 20,
-      fontFamily: fontSemibold,
-      fontWeight: '600' as const,
-      color: colors.primary,
-    },
-    removeLinkText: {
-      fontSize: 14,
-      lineHeight: 20,
-      fontFamily: fontSemibold,
-      fontWeight: '600' as const,
-      color: colors.destructive,
-    },
-    cancelLink: {
-      alignSelf: 'center',
-      paddingVertical: spacing.xs,
-      ...webPointer(),
-    },
-    cancelText: {
-      fontSize: 14,
-      fontWeight: '600',
-      color: colors.labelSecondary,
     },
     sectionDivider: {
       height: StyleSheet.hairlineWidth,
@@ -247,7 +186,9 @@ export function FillInModePanel({
   const textState = getFillInTextAlertsState({
     smsOptIn,
     savedPhone,
-    isFinishing: isFinishingTexts,
+    // On the Text alerts page, fill-ins on with no number means the number is the next step.
+    isFinishing:
+      isFinishingTexts || (layout === 'textAlerts' && shortNoticeAvailable && !hasPhone),
     isChangingNumber,
   });
   const phoneEntryOpen = textState === 'finishing' || textState === 'changing_number';
@@ -450,99 +391,57 @@ export function FillInModePanel({
     });
   };
 
+  const needsAuthCode =
+    Boolean(user?.id && pendingPhone && !authUserHasVerifiedPhone(user, pendingPhone));
+  const editorPrimaryLabel = isSaving
+    ? phoneBindE164
+      ? 'Verifying…'
+      : 'Saving…'
+    : phoneBindE164
+      ? 'Verify and save'
+      : needsAuthCode
+        ? 'Send code'
+        : 'Save number';
+
   const phoneEntry = phoneEntryOpen ? (
     <View style={styles.phoneBlock}>
-      <AuthField
-        label="Mobile phone"
-        value={phone}
-        onChangeText={(text) => {
+      <TextAlertsPhoneEditor
+        step={phoneBindE164 ? 'code' : 'phone'}
+        phone={phone}
+        onPhoneChange={(text) => {
           setPhone(formatPhoneNumber(text));
           setPhoneBindE164(null);
           setPhoneBindCode('');
           if (phoneError) setPhoneError(null);
         }}
-        keyboardType="phone-pad"
-        placeholder={PHONE_NUMBER_PLACEHOLDER}
-        editable={!isSaving}
-        invalid={Boolean(phoneError)}
-        validated={Boolean(pendingPhone)}
+        otpCode={phoneBindCode}
+        onOtpChange={setPhoneBindCode}
+        error={phoneError}
+        isSubmitting={isSaving}
+        canSubmitPhone={Boolean(pendingPhone)}
+        canSubmitCode={phoneBindCode.trim().length >= 6}
+        primaryLabel={editorPrimaryLabel}
+        onPrimaryPress={() => void handleSubmitPhone()}
+        onCancel={textState === 'changing_number' ? closePhoneEntry : undefined}
+        helper="Message and data rates may apply."
         accent="primary"
       />
-      {phoneBindE164 ? (
-        <AuthField
-          label="Verification code"
-          value={phoneBindCode}
-          onChangeText={setPhoneBindCode}
-          keyboardType="number-pad"
-          placeholder="6-digit code"
-          editable={!isSaving}
-          autoComplete="one-time-code"
-          accent="primary"
-        />
-      ) : null}
-      {phoneError ? <Text style={styles.errorText}>{phoneError}</Text> : null}
-      <OnboardingButton
-        label={
-          isSaving
-            ? 'Saving…'
-            : phoneBindE164
-              ? 'Verify and save'
-              : user?.id && pendingPhone && !authUserHasVerifiedPhone(user, pendingPhone)
-                ? 'Send code'
-                : 'Save number'
-        }
-        accent="primary"
-        disabled={isSaving || !pendingPhone}
-        onPress={() => void handleSubmitPhone()}
-      />
-      {textState === 'changing_number' ? (
-        <Pressable accessibilityRole="button" onPress={closePhoneEntry} style={styles.cancelLink}>
-          <Text style={styles.cancelText}>Cancel</Text>
-        </Pressable>
-      ) : null}
-      <Text style={styles.helper}>Message and data rates may apply.</Text>
     </View>
   ) : hasPhone ? (
-    <View style={styles.phoneSummary}>
-      <View style={styles.phoneSummaryTop}>
-        <Text style={styles.phoneSummaryLabel}>Mobile</Text>
-        <View style={styles.phoneActions}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Change mobile number"
-            disabled={isSaving}
-            onPress={startChangingNumber}
-            style={({ pressed, hovered }) => [
-              styles.changeLink,
-              webHover(hovered, pressed, { opacity: 0.85 }),
-              pressed && { opacity: 0.75 },
-            ]}>
-            <Text style={styles.changeLinkText}>Change</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Remove mobile number"
-            disabled={isSaving}
-            onPress={handleRemovePhone}
-            style={({ pressed, hovered }) => [
-              styles.changeLink,
-              webHover(hovered, pressed, { opacity: 0.85 }),
-              pressed && { opacity: 0.75 },
-            ]}>
-            <Text style={styles.removeLinkText}>Remove</Text>
-          </Pressable>
-        </View>
-      </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Mobile number ${formatPhoneNumber(savedPhone!)}. Double tap to change.`}
-        onPress={startChangingNumber}
-        style={({ pressed, hovered }) => [
-          webHover(hovered, pressed, { opacity: 0.9 }),
-          pressed && { opacity: 0.8 },
-        ]}>
-        <Text style={styles.phoneSummaryValue}>{formatPhoneNumber(savedPhone!)}</Text>
-      </Pressable>
+    <View style={styles.phoneBlock}>
+      <TextAlertsPhoneStatus
+        phoneDisplay={formatPhoneNumber(savedPhone!)}
+        tone={smsOptIn ? 'on' : 'off'}
+        badgeLabel={smsOptIn ? 'Verified' : 'Saved'}
+        verified={smsOptIn}
+      />
+      <TextAlertsPhoneActions
+        onChange={startChangingNumber}
+        changeLabel="Change"
+        onRemove={handleRemovePhone}
+        removeLabel="Remove"
+        disabled={isSaving}
+      />
     </View>
   ) : null;
 
@@ -571,7 +470,9 @@ export function FillInModePanel({
   const textAlertsPhoneOnly =
     layout === 'textAlerts' && shortNoticeAvailable ? (
       <SettingsSection nested={useNestedSections} embedded={isGrouped}>
-        <Text style={styles.helper}>{getFillInTextAlertsHint(textState, savedPhone)}</Text>
+        {textState !== 'on' ? (
+          <Text style={styles.helper}>{getFillInTextAlertsHint(textState, savedPhone)}</Text>
+        ) : null}
         <FadeSwap swapKey={phoneEntryOpen ? 'entry' : 'summary'} durationMs={220}>
           {phoneEntry}
         </FadeSwap>

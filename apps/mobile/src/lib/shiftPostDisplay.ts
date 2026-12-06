@@ -33,11 +33,21 @@ export function formatShiftPostDateLabel(shiftDate: string | null | undefined): 
   return label;
 }
 
-export function formatShiftPostMeta(
-  shift: Pick<ShiftPost, 'shift_date' | 'start_time' | 'end_time'>,
-): string {
+export const HOURS_TO_BE_DISCUSSED_LABEL = 'Hours to be discussed';
+
+type ShiftHoursFields = Pick<ShiftPost, 'shift_date' | 'start_time' | 'end_time'> & {
+  hours_tbd?: boolean | null;
+};
+
+/** Hours text for a fill-in: the time range, "Hours to be discussed", or null when unknown. */
+function formatShiftHours(shift: ShiftHoursFields): string | null {
+  if (shift.hours_tbd === true) return HOURS_TO_BE_DISCUSSED_LABEL;
+  return formatTimeRangePreview(shift.start_time, shift.end_time);
+}
+
+export function formatShiftPostMeta(shift: ShiftHoursFields): string {
   const hasDate = Boolean(shift.shift_date?.trim());
-  const hours = formatTimeRangePreview(shift.start_time, shift.end_time);
+  const hours = formatShiftHours(shift);
   if (!hasDate && !hours) return 'Schedule TBD';
   if (!hasDate) return hours!;
   const dateLabel = formatShiftPostDateLabel(shift.shift_date);
@@ -45,10 +55,8 @@ export function formatShiftPostMeta(
 }
 
 /** Hours (and Today/Tomorrow when relevant) without repeating the written date. */
-export function formatShiftPostTimeDetail(
-  shift: Pick<ShiftPost, 'shift_date' | 'start_time' | 'end_time'>,
-): string | null {
-  const hours = formatTimeRangePreview(shift.start_time, shift.end_time);
+export function formatShiftPostTimeDetail(shift: ShiftHoursFields): string | null {
+  const hours = formatShiftHours(shift);
   if (!hours) return null;
 
   const date = parseISODate(shift.shift_date);

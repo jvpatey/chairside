@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
 
 import { ClinicProfileHero } from '@/components/clinic/ClinicProfileHero';
 import { DetailHeroSkeleton } from '@/components/ui/skeletons/DetailHeroSkeleton';
@@ -7,6 +7,7 @@ import { SignOutHeaderButton } from '@/components/navigation/SignOutHeaderButton
 import { ProfileDetailScreen } from '@/components/profile/ProfileDetailScreen';
 import { ProfileSettingsGroup } from '@/components/profile/ProfileSettingsGroup';
 import { ProfileSettingsRow } from '@/components/profile/ProfileSettingsRow';
+import { useClinicBilling } from '@/contexts/ClinicBillingContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useClinicProfile } from '@/contexts/ClinicProfileContext';
 import { useClinicMemberPhoto } from '@/hooks/useClinicMemberPhoto';
@@ -14,6 +15,7 @@ import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { isPlatformAdminEmail } from '@/lib/platformAdmin';
 import {
   getAccountSubtitle,
+  getClinicBillingSubtitle,
   getClinicLocationsSubtitle,
   getClinicNotificationsSubtitle,
   getClinicPracticeSubtitle,
@@ -23,6 +25,7 @@ import {
   CLINIC_ADMIN,
   CLINIC_HOME,
   CLINIC_PROFILE_ACCOUNT,
+  CLINIC_PROFILE_BILLING,
   CLINIC_PROFILE_LOCATIONS,
   CLINIC_PROFILE_NOTIFICATIONS,
   CLINIC_PROFILE_PRACTICE,
@@ -42,12 +45,13 @@ export default function ClinicAccountProfileScreen() {
     isOwner,
     locations,
   } = useClinicProfile();
+  const { fillInPricing } = useClinicBilling();
   const { photoUri: memberPhotoUri } = useClinicMemberPhoto();
   const { isCompact, isTablet } = useResponsiveLayout();
-  const { colors } = useTheme();
-  const showAdminEntry =
-    Platform.OS === 'web' && !isTablet && isPlatformAdminEmail(user?.email);
+  const { colors, isDark } = useTheme();
+  const showAdminEntry = !isTablet && isPlatformAdminEmail(user?.email);
   const groupsEnabled = isClinicGroupsEnabled();
+  const textAlertsVerified = isClinicTextPhoneVerified(user, clinicProfile?.phone);
 
   const styles = useThemedStyles(({ spacing }) => ({
     content: { gap: spacing.lg },
@@ -97,7 +101,6 @@ export default function ClinicAccountProfileScreen() {
               title={isGroup ? 'Group & clinics' : 'Clinics'}
               subtitle={getClinicLocationsSubtitle({
                 locations,
-                isOwner,
                 activeCount: locations.filter((location) => location.is_active).length,
               })}
               iconColor={colors.primary}
@@ -105,32 +108,52 @@ export default function ClinicAccountProfileScreen() {
               onPress={() => router.push(CLINIC_PROFILE_LOCATIONS)}
             />
           ) : null}
+          {isOwner ? (
+            <ProfileSettingsRow
+              icon="card-outline"
+              title="Fill-in credits"
+              subtitle={getClinicBillingSubtitle(fillInPricing)}
+              iconColor={colors.primary}
+              iconBackgroundColor={colors.primarySubtle}
+              onPress={() => router.push(CLINIC_PROFILE_BILLING)}
+            />
+          ) : null}
           <ProfileSettingsRow
             icon="chatbubble-ellipses-outline"
             title="Text alerts"
             subtitle={getClinicTextAlertsSubtitle({
               storedPhone: clinicProfile?.phone,
-              verified: isClinicTextPhoneVerified(user, clinicProfile?.phone),
+              verified: textAlertsVerified,
             })}
-            iconColor={colors.primary}
-            iconBackgroundColor={colors.primarySubtle}
+            iconColor={textAlertsVerified ? colors.success : colors.primary}
+            iconBackgroundColor={
+              textAlertsVerified
+                ? colorWithAlpha(colors.success, isDark ? 0.18 : 0.1)
+                : colors.primarySubtle
+            }
             onPress={() => router.push(CLINIC_PROFILE_TEXT_ALERTS)}
           />
           <ProfileSettingsRow
             icon="notifications-outline"
             title="Notifications"
-            subtitle={getClinicNotificationsSubtitle({
-              isGroupOwner: isGroup && isOwner,
-            })}
+            subtitle={getClinicNotificationsSubtitle()}
             iconColor={colors.info}
             iconBackgroundColor={colorWithAlpha(colors.info, 0.094)}
             onPress={() => router.push(CLINIC_PROFILE_NOTIFICATIONS)}
+          />
+          <ProfileSettingsRow
+            icon="person-circle-outline"
+            title="Account"
+            subtitle={getAccountSubtitle(user?.email)}
+            onPress={() => router.push(CLINIC_PROFILE_ACCOUNT)}
           />
           {isCompact ? (
             <ProfileSettingsRow
               icon="help-circle-outline"
               title="Support"
               subtitle={getSupportSubtitle()}
+              iconColor={colors.success}
+              iconBackgroundColor={colorWithAlpha(colors.success, 0.094)}
               onPress={() => router.push(CLINIC_PROFILE_SUPPORT)}
             />
           ) : null}
@@ -144,12 +167,6 @@ export default function ClinicAccountProfileScreen() {
               onPress={() => router.push(CLINIC_ADMIN)}
             />
           ) : null}
-          <ProfileSettingsRow
-            icon="person-circle-outline"
-            title="Account"
-            subtitle={getAccountSubtitle(user?.email)}
-            onPress={() => router.push(CLINIC_PROFILE_ACCOUNT)}
-          />
         </ProfileSettingsGroup>
       </View>
     </ProfileDetailScreen>

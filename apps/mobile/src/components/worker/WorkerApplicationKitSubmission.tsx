@@ -111,14 +111,14 @@ export function WorkerApplicationKitSubmission({
         />
       </View>
 
-      <SectionPanel icon="chatbubble-ellipses-outline" title="Message for clinic">
+      <SectionPanel icon="document-text-outline" title="Cover note">
         <Text style={styles.fieldHint}>
           Optional — included with your full application. Save a reusable default in your
           application profile.
         </Text>
         <AuthField
           embedded
-          label="Message for clinic"
+          label="Cover note"
           placeholder="Introduce yourself or explain why you're a good fit"
           value={coverMessage}
           onChangeText={setCoverMessage}

@@ -1,6 +1,7 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 import { gsmLength, SMS_SEGMENT_LIMIT, toGsmSafeSms } from './sms.ts';
 import {
+  clinicReplyReply,
   computePingramSignature,
   outcomeReply,
   parseSmsReply,
@@ -88,3 +89,38 @@ Deno.test('all reply copy is GSM-7 and fits one segment', () => {
     assert(gsmLength(reply) <= SMS_SEGMENT_LIMIT, `${gsmLength(reply)}: ${reply}`);
   }
 });
+
+Deno.test('parseSmsReply reads NO as a decline and keeps the code', () => {
+  assertEquals(parseSmsReply('NO 4821'), { kind: 'no', code: '4821' });
+  assertEquals(parseSmsReply('no'), { kind: 'no', code: null });
+  assertEquals(parseSmsReply('decline 4821'), { kind: 'no', code: '4821' });
+  assertEquals(parseSmsReply('YES 4821'), { kind: 'yes', code: '4821' });
+});
+
+Deno.test('clinic reply copy names the candidate and covers every outcome', () => {
+  assertEquals(
+    clinicReplyReply('accepted', 'Jeffrey Patey'),
+    "Chairside: You're covered - Jeffrey Patey is confirmed. Details are in the Chairside app.",
+  );
+  assertEquals(
+    clinicReplyReply('declined', null),
+    "Chairside: You declined the candidate. They've been notified.",
+  );
+  const outcomes = [
+    'filled',
+    'already_decided',
+    'expired',
+    'unavailable',
+    'none',
+    'code_not_found',
+    'ambiguous',
+    'error',
+  ] as const;
+  for (const outcome of outcomes) {
+    const copy = clinicReplyReply(outcome, 'Jeffrey Patey');
+    assert(copy.startsWith('Chairside: '), outcome);
+    assert(isGsmOnly(copy), outcome);
+  }
+});
+
+const isGsmOnly = (text: string) => toGsmSafeSms(text) === text;

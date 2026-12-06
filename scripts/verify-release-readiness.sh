@@ -52,12 +52,15 @@ fi
 echo
 echo "Manual steps (require your credentials):"
 echo "  1. cd apps/mobile && eas env:list --environment production"
-echo "  2. supabase functions deploy delete-account notify support-contact --no-verify-jwt --use-api"
-echo "  3. supabase secrets set SUPPORT_INBOX_EMAIL=... SUPPORT_SENDER_EMAIL=... (see docs/SUPPORT_CONTACT.md)"
+echo "     (EXPO_PUBLIC_WEB_BASE_URL=https://chairsidedental.app + Supabase/Mapbox/RevenueCat/PostHog)"
+echo "  2. Apply migrations through 159+; deploy notify, support-contact, delete-account,"
+echo "     revenuecat-*, pingram-sms-inbound, send-auth-sms, reclaim-auth-phone (docs/APP_STORE_RELEASE.md)"
+echo "  3. supabase secrets: APP_WEB_BASE_URL, SMS_REPLY_ENABLED=true, PINGRAM_*, RevenueCat, SUPPORT_*;"
+echo "     unset SMS_TEST_ALLOWLIST and PUSH_DISABLED for launch"
 echo "  4. Configure EAS APNs for Expo Push — docs/PUSH_IOS_PRODUCTION.md"
 echo "  5. pnpm build:ios  →  TestFlight  →  docs/TESTFLIGHT_CHECKLIST.md"
 echo "  6. eas submit --profile production --platform ios"
-echo "  7. App Store Connect — docs/APP_STORE_CONNECT.md"
+echo "  7. App Store Connect — fill_in_credit_single (CA\$4.99) — docs/APP_STORE_CONNECT.md"
 echo
 echo "Full runbook: docs/APP_STORE_RELEASE.md"
 echo

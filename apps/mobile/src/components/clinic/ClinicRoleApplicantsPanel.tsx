@@ -1,6 +1,5 @@
 import {
   getJobPost,
-  getUnreadConversationMap,
   listClinicApplicationsForJob,
   type ClinicApplication,
 } from '@chairside/api';
@@ -72,7 +71,6 @@ export function ClinicRoleApplicantsPanel({
   const [postPostedLabel, setPostPostedLabel] = useState('');
   const [applications, setApplications] = useState<ClinicApplication[]>([]);
   const [archivedApplications, setArchivedApplications] = useState<ClinicApplication[]>([]);
-  const [unreadMap, setUnreadMap] = useState<Record<string, boolean>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [listFilter, setListFilter] = useState<ApplicantListFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -129,17 +127,15 @@ export function ClinicRoleApplicantsPanel({
 
     setIsLoading(true);
     try {
-      const [job, rows, archived, unread] = await Promise.all([
+      const [job, rows, archived] = await Promise.all([
         getJobPost(clinicId, jobId),
         listClinicApplicationsForJob(clinicId, jobId, 'active'),
         listClinicApplicationsForJob(clinicId, jobId, 'archived'),
-        getUnreadConversationMap(clinicId, 'clinic'),
       ]);
       setPostTitle(job?.title ?? 'Role applicants');
       setPostPostedLabel(formatPostedDateLabel(job?.created_at));
       setApplications(rows);
       setArchivedApplications(archived);
-      setUnreadMap(unread);
     } catch (error) {
       setApplications([]);
       setArchivedApplications([]);
@@ -218,7 +214,6 @@ export function ClinicRoleApplicantsPanel({
           returnTo={returnTo ?? 'applications-tab'}
           roleJobId={embedded ? undefined : jobId}
           selectJobId={embedded ? jobId : undefined}
-          hasUnreadMessages={Boolean(unreadMap[application.id])}
         />
       ))}
     </StaggeredList>

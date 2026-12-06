@@ -1,4 +1,9 @@
-import type { ClinicPlan, ClinicPlanFamily } from '@chairside/config';
+import {
+  FILL_IN_FREE_POSTS_PER_CLINIC,
+  FILL_IN_PRICE_CAD,
+  type ClinicPlan,
+  type ClinicPlanFamily,
+} from '@chairside/config';
 
 export type ClinicUpgradeReason =
   | 'publish_role'
@@ -9,10 +14,8 @@ export type ClinicUpgradeReason =
   | 'screening_cap'
   | 'crm'
   | 'pdf_export'
-  | 'discover'
   | 'general_messaging'
   | 'add_location'
-  | 'add_manager'
   | 'hiring_insights'
   | 'bulk_outreach';
 
@@ -21,25 +24,19 @@ function paidPlanLabel(planFamily: ClinicPlanFamily): string {
 }
 
 export function getClinicPublishLimitMessage(
-  plan: ClinicPlan,
+  _plan: ClinicPlan,
   publishType: 'role' | 'fill-in' = 'role',
 ): string {
-  const postingLabel = publishType === 'fill-in' ? 'fill-in' : 'role';
-  const postingLabelPlural = publishType === 'fill-in' ? 'fill-ins' : 'roles';
-
-  if (plan === 'free') {
-    return `Your free plan includes 1 active ${postingLabel}. Upgrade to publish more ${postingLabelPlural}.`;
+  if (publishType === 'fill-in') {
+    return getFillInPerPostMessage();
   }
 
-  if (plan === 'starter') {
-    return `Your Starter plan includes 5 active ${postingLabelPlural}. Upgrade to Pro for unlimited posting.`;
-  }
+  return 'Permanent roles are free with no posting limit.';
+}
 
-  if (plan === 'group_starter') {
-    return `Your Group Starter plan includes 5 active ${postingLabelPlural} across your group. Upgrade to Group Pro for unlimited posting.`;
-  }
-
-  return 'Upgrade your plan for unlimited active roles and fill-ins.';
+/** Per-post fill-in pricing copy (free allowance, then a paid credit per fill-in). */
+export function getFillInPerPostMessage(): string {
+  return `Your first ${FILL_IN_FREE_POSTS_PER_CLINIC} fill-ins are free. Each fill-in after that is CA$${FILL_IN_PRICE_CAD}. Roles are always free.`;
 }
 
 export function getClinicOutreachUpgradeMessage(
@@ -92,12 +89,6 @@ export function getClinicPdfExportUpgradeMessage(
   return `Application PDF export is available on ${paidPlanLabel(planFamily)} plans.`;
 }
 
-export function getClinicDiscoverUpgradeMessage(
-  planFamily: ClinicPlanFamily = 'clinic',
-): string {
-  return `Clinic Discover is available on ${paidPlanLabel(planFamily)} plans.`;
-}
-
 export function getClinicGeneralMessagingUpgradeMessage(
   planFamily: ClinicPlanFamily = 'clinic',
 ): string {
@@ -111,28 +102,12 @@ export function getClinicAddLocationUpgradeMessage(
   maxLocations: number | null | undefined,
 ): string {
   if (planFamily === 'group' && maxLocations === 2) {
-    return 'Your free group trial includes up to 2 locations. Upgrade to Group Starter or Group Pro for more locations and managers.';
+    return 'Your free group trial includes up to 2 locations. Upgrade to Group Starter or Group Pro for more locations.';
   }
   if (planFamily === 'group') {
     return 'You have reached your location limit on your current Group plan. Upgrade to Group Pro for unlimited locations, or choose a higher Group tier when available.';
   }
-  return 'Single-clinic plans include one location. Upgrade to a Group plan to add more locations and invite managers.';
-}
-
-export function getClinicAddManagerUpgradeMessage(
-  maxManagers: number | null | undefined,
-  planFamily: ClinicPlanFamily = 'clinic',
-): string {
-  if (planFamily === 'group' && maxManagers === 2) {
-    return 'Your free group trial includes 1 manager per location (up to 2). Upgrade to Group Starter or Group Pro for more managers and locations.';
-  }
-  if (maxManagers === 0) {
-    return 'Manager invites require a Group plan. Upgrade to Group Starter to invite managers.';
-  }
-  if (planFamily === 'group') {
-    return 'You have reached your manager limit on your current Group plan. Upgrade to Group Pro for more managers, or choose a higher Group tier when available.';
-  }
-  return 'You have reached your manager limit. Upgrade your Group plan to invite more managers.';
+  return 'Single-clinic plans include one location. Upgrade to a Group plan to add more locations.';
 }
 
 export function getClinicUpgradePromptTitle(reason: ClinicUpgradeReason): string {
@@ -153,17 +128,14 @@ export function getClinicUpgradePromptTitle(reason: ClinicUpgradeReason): string
       return 'Upgrade for private notes';
     case 'pdf_export':
       return 'Upgrade for PDF export';
-    case 'discover':
-      return 'Upgrade for Discover';
     case 'general_messaging':
       return 'Upgrade for open inquiries';
     case 'add_location':
       return 'Upgrade to add locations';
-    case 'add_manager':
-      return 'Upgrade to invite managers';
-    case 'publish_role':
     case 'publish_fill_in':
-      return 'Upgrade to publish more';
+      return 'Buy a fill-in to publish';
+    case 'publish_role':
+      return 'Roles are free';
   }
 }
 
@@ -173,10 +145,9 @@ export function getClinicUpgradePromptMessage(
     plan: ClinicPlan;
     planFamily: ClinicPlanFamily;
     maxLocations?: number | null;
-    maxManagers?: number | null;
   },
 ): string {
-  const { plan, planFamily, maxLocations, maxManagers } = options;
+  const { plan, planFamily, maxLocations } = options;
   switch (reason) {
     case 'outreach':
       return getClinicOutreachUpgradeMessage(planFamily);
@@ -194,16 +165,12 @@ export function getClinicUpgradePromptMessage(
       return getClinicCrmUpgradeMessage(planFamily);
     case 'pdf_export':
       return getClinicPdfExportUpgradeMessage(planFamily);
-    case 'discover':
-      return getClinicDiscoverUpgradeMessage(planFamily);
     case 'general_messaging':
       return getClinicGeneralMessagingUpgradeMessage(planFamily);
     case 'add_location':
       return getClinicAddLocationUpgradeMessage(planFamily, maxLocations);
-    case 'add_manager':
-      return getClinicAddManagerUpgradeMessage(maxManagers, planFamily);
     case 'publish_fill_in':
-      return getClinicPublishLimitMessage(plan, 'fill-in');
+      return getFillInPerPostMessage();
     case 'publish_role':
       return getClinicPublishLimitMessage(plan, 'role');
   }

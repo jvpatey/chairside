@@ -283,6 +283,7 @@ export function ClinicCoverDecisionPage({
     shift_date: preview.shift_date,
     start_time: preview.start_time,
     end_time: preview.end_time,
+    hours_tbd: preview.hours_tbd,
   });
   const showActions = preview.decision_state === 'pending';
 

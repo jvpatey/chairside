@@ -11,8 +11,10 @@ import { useAuth } from '@/contexts/AuthContext';
 import { SidebarCollapseProvider } from '@/contexts/SidebarCollapseContext';
 import { TabAtmosphereShell } from '@/contexts/TabAtmosphereContext';
 import { FillInPendingProvider, useFillInPending } from '@/contexts/FillInPendingContext';
-import { MessageUnreadProvider } from '@/contexts/MessageUnreadContext';
-import { ApplicationTabBadgeProvider } from '@/contexts/ApplicationTabBadgeContext';
+import {
+  ApplicationTabBadgeProvider,
+  useApplicationTabBadge,
+} from '@/contexts/ApplicationTabBadgeContext';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { fillInTabIcon } from '@/lib/fillInIcons';
 
@@ -22,6 +24,8 @@ export const unstable_settings = {
 
 function ClinicTabNavigator() {
   const { pendingCount } = useFillInPending();
+  // Unseen role applications, shown as the Roles badge.
+  const { pendingCount: roleApplicationCount } = useApplicationTabBadge();
   const { isTablet } = useResponsiveLayout();
   const screenOptions = useAdaptiveTabScreenOptions('clinic');
 
@@ -33,6 +37,7 @@ function ClinicTabNavigator() {
           name="postings"
           options={{
             title: 'Roles',
+            tabBarBadge: roleApplicationCount > 0 ? roleApplicationCount : undefined,
             tabBarIcon: ({ color, focused }) => (
               <Ionicons
                 name={focused ? 'briefcase' : 'briefcase-outline'}
@@ -42,7 +47,6 @@ function ClinicTabNavigator() {
             ),
           }}
         />
-        <Tabs.Screen name="discover" options={hiddenTabScreenOptions} />
         <Tabs.Screen name="applications" options={hiddenTabScreenOptions} />
         <Tabs.Screen
           name="fill-ins"
@@ -90,17 +94,15 @@ export default function ClinicTabLayout() {
 
   return (
     <SidebarCollapseProvider>
-      <MessageUnreadProvider role="clinic">
-        <FillInPendingProvider>
-          <ApplicationTabBadgeProvider role="clinic">
-            <TabAtmosphereShell role="clinic">
-              <ClinicSetupGate>
-                <ClinicTabNavigator key={userId} />
-              </ClinicSetupGate>
-            </TabAtmosphereShell>
-          </ApplicationTabBadgeProvider>
-        </FillInPendingProvider>
-      </MessageUnreadProvider>
+      <FillInPendingProvider>
+        <ApplicationTabBadgeProvider role="clinic">
+          <TabAtmosphereShell role="clinic">
+            <ClinicSetupGate>
+              <ClinicTabNavigator key={userId} />
+            </ClinicSetupGate>
+          </TabAtmosphereShell>
+        </ApplicationTabBadgeProvider>
+      </FillInPendingProvider>
     </SidebarCollapseProvider>
   );
 }
