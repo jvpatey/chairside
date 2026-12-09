@@ -53,7 +53,6 @@ import { useClinicUpgradePrompt } from '@/hooks/useClinicUpgradePrompt';
 import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
 import { useClinicLogo } from '@/hooks/useClinicLogo';
 import { useClinicMemberPhoto } from '@/hooks/useClinicMemberPhoto';
-import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { confirmClearAllConfirmedFillIns } from '@/lib/clearConfirmedFillIns';
 import { buildClinicAttentionItems } from '@/lib/dashboardAttention';
 import { getClinicDashboardHeroNaming } from '@/lib/clinicDashboardHeroNaming';
@@ -61,8 +60,7 @@ import { guardClinicPosting } from '@/lib/clinicPostingGuard';
 import { FILL_IN_ICON } from '@/lib/fillInIcons';
 import { isTodayOrUpcomingShiftDate } from '@/lib/fillInFilters';
 import { getClinicProfileNudge } from '@/lib/profileCompletionNudge';
-import { IS_WEB } from '@/lib/webPressableStyles';
-import { fontSemibold, spacing, useThemedStyles } from '@/theme';
+import { fontSemibold, useThemedStyles } from '@/theme';
 import {
   isClinicBillingFeatureUnlocked,
   isRolePostingLimitReached,
@@ -100,7 +98,6 @@ export default function ClinicDashboardScreen() {
     locationScope,
     accessibleLocations,
   } = useClinicActingContext();
-  const { isWide } = useResponsiveLayout();
   const {
     billing,
     isBillingReady,
@@ -170,6 +167,7 @@ export default function ClinicDashboardScreen() {
   const [applications, setApplications] = useState<ClinicApplication[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [addClinicNudgePresent, setAddClinicNudgePresent] = useState(false);
   const hasLoadedOnce = useRef(false);
   const loadDashboard = useCallback(async () => {
     if (!clinicId) {
@@ -310,6 +308,7 @@ export default function ClinicDashboardScreen() {
           isGroup,
         })
       : null;
+  const showDashboardAlert = Boolean(profileNudge) || (showAddClinicNudge && addClinicNudgePresent);
   const groupName =
     groupDisplayName || organization?.name?.trim() || clinicName || 'Dental group';
   const {
@@ -440,26 +439,27 @@ export default function ClinicDashboardScreen() {
         ) : null
       }
       alerts={
-        showAddClinicNudge || profileNudge ? (
+        showDashboardAlert ? (
           <FadeInSection delayMs={40}>
             <View style={{ gap: 12 }}>
               {profileNudge ? (
                 <ProfileCompletionNudgeCard nudge={profileNudge} role="clinic" />
               ) : null}
-              <AddClinicNudge visible={showAddClinicNudge} />
+              <AddClinicNudge
+                visible={showAddClinicNudge}
+                onPresenceChange={setAddClinicNudgePresent}
+              />
             </View>
           </FadeInSection>
+        ) : showAddClinicNudge ? (
+          // Mounted off-layout until we know the banner is still showing, so a
+          // dismissed nudge doesn't leave an empty gap under the post buttons.
+          <AddClinicNudge visible onPresenceChange={setAddClinicNudgePresent} />
         ) : null
       }
       quickActions={
         <FadeInSection delayMs={100}>
-          <View
-            style={[
-              feedStyles.quickActionsStack,
-              // Wide web leaves more room under these buttons than under the header
-              // rule. Pull the next section up so both sides match.
-              IS_WEB && isWide && { marginBottom: -spacing.lg },
-            ]}>
+          <View style={feedStyles.quickActionsStack}>
           <DashboardQuickActionsRow
             dense
             actions={[
