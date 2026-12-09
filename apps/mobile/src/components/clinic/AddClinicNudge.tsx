@@ -14,13 +14,15 @@ export const ADD_CLINIC_NUDGE_DISMISS_KEY = 'chairside.clinic.addClinicNudgeDism
 type AddClinicNudgeProps = {
   /** Owner with a complete profile and fewer than two active clinics. */
   visible: boolean;
+  /** True once the banner is actually on screen (not dismissed or still loading). */
+  onPresenceChange?: (present: boolean) => void;
 };
 
 /**
  * Dashboard nudge for single-clinic owners. Dismissal is remembered on device
  * so it does not reappear on every visit.
  */
-export function AddClinicNudge({ visible }: AddClinicNudgeProps) {
+export function AddClinicNudge({ visible, onPresenceChange }: AddClinicNudgeProps) {
   const { colors } = useTheme();
   const [dismissed, setDismissed] = useState<boolean | null>(null);
 
@@ -29,15 +31,22 @@ export function AddClinicNudge({ visible }: AddClinicNudgeProps) {
     void (async () => {
       try {
         const value = await AsyncStorage.getItem(ADD_CLINIC_NUDGE_DISMISS_KEY);
-        if (!cancelled) setDismissed(value === 'true');
+        if (!cancelled) {
+          const isDismissed = value === 'true';
+          setDismissed(isDismissed);
+          onPresenceChange?.(!isDismissed);
+        }
       } catch {
-        if (!cancelled) setDismissed(false);
+        if (!cancelled) {
+          setDismissed(false);
+          onPresenceChange?.(true);
+        }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [onPresenceChange]);
 
   const styles = useThemedStyles(({ spacing, typography }) => ({
     actions: {
@@ -61,6 +70,7 @@ export function AddClinicNudge({ visible }: AddClinicNudgeProps) {
 
   const handleDismiss = () => {
     setDismissed(true);
+    onPresenceChange?.(false);
     captureAnalyticsEvent(AnalyticsEvents.clinicAddClinicNudgeDismissed);
     void AsyncStorage.setItem(ADD_CLINIC_NUDGE_DISMISS_KEY, 'true');
   };
