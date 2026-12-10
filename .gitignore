@@ -33,6 +33,12 @@ pnpm-debug.log*
 .env.*
 !.env.example
 
+# Product-update recipient lists (PII) — keep local only
+scripts/data/*.txt
+scripts/data/*.csv
+scripts/data/*.json
+!scripts/data/.gitkeep
+
 # Supabase local CLI state
 supabase/.temp/
 apps/mobile/supabase/.temp/

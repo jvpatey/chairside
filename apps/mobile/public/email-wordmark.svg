@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="228" height="48" viewBox="0 0 228 48" role="img" aria-label="chairside">
+  <text
+    x="0"
+    y="36"
+    font-family="Helvetica Neue, Helvetica, Arial, sans-serif"
+    font-size="36"
+    font-weight="700"
+    letter-spacing="-0.8"
+  >
+    <tspan fill="#1A1A1A">chair</tspan><tspan fill="#1A6FD4">side</tspan>
+  </text>
+</svg>
