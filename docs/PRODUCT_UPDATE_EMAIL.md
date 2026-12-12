@@ -11,7 +11,7 @@ API: `https://api.ca.pingram.io` (override with `PINGRAM_API_URL` only if needed
 
 | Field | Value |
 | ----- | ----- |
-| From | `Jeffrey Patey <jeffrey@chairsidedental.app>` |
+| From | `Chairside <jeffrey@chairsidedental.app>` |
 | Reply-To | `jeffreyvpatey@gmail.com` |
 | Type | `product_updates` (email) |
 | Greeting | `Hello,` (no name merge) |

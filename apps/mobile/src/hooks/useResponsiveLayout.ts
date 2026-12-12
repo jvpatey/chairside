@@ -1,6 +1,7 @@
 import { useWindowDimensions } from 'react-native';
 
 import {
+  GRID_THREE_COLUMNS_MIN_WIDTH,
   getContentMaxWidth,
   getWidthTier,
   isTabletWidth,
@@ -37,6 +38,6 @@ export function useResponsiveLayout(): ResponsiveLayout {
     isXWide: isXWideWidth(width),
     isTablet: isTabletWidth(width),
     contentMaxWidth: getContentMaxWidth(width),
-    gridColumns: isXWideWidth(width) ? 3 : isWideWidth(width) ? 2 : 1,
+    gridColumns: width >= GRID_THREE_COLUMNS_MIN_WIDTH ? 3 : isWideWidth(width) ? 2 : 1,
   };
 }

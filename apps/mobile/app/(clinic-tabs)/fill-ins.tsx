@@ -221,7 +221,12 @@ export default function ClinicFillInsScreen() {
       padding: spacing.xl,
       justifyContent: 'center' as const,
     },
-    section: { gap: spacing.sm },
+    // Flex chain so FileTabWell can fill + scroll inside the split master pane.
+    section: {
+      gap: spacing.sm,
+      flex: useSplit ? 1 : undefined,
+      minHeight: useSplit ? 0 : undefined,
+    },
     // Scope toggle + compact Post button; wraps below the toggle on very narrow screens.
     controlRow: {
       flexDirection: 'row' as const,

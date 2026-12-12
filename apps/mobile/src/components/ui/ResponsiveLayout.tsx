@@ -79,7 +79,7 @@ type ResponsiveGridProps = {
   maxColumns?: 1 | 2 | 3;
 };
 
-/** Single column on phone; 2-col at wide / 3-col at xwide via `gridColumns`. */
+/** Single column on phone; 2-col at wide / 3-col from ~1280px via `gridColumns`. */
 export function ResponsiveGrid({ children, style, maxColumns }: ResponsiveGridProps) {
   const { gridColumns, isWide } = useResponsiveLayout();
   const layoutColumns = isWide ? gridColumns : 1;

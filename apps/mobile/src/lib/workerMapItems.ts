@@ -2,8 +2,7 @@ import type { ClinicSummary, LiveJobPost, LiveShiftPost } from '@chairside/api';
 import { formatJobPostCardMeta, getRoleTypeLabel } from '@chairside/config';
 import type { MatchTier } from '@chairside/core';
 
-import { formatShiftPostMeta, formatShiftPostRoleTitle } from '@/lib/shiftPostDisplay';
-import type { EnrichedLiveJobPost, EnrichedLiveShiftPost } from '@/lib/workerBrowseFilters';
+import type { EnrichedLiveJobPost } from '@/lib/workerBrowseFilters';
 
 export type WorkerMapPostKind = 'job' | 'shift';
 
@@ -84,36 +83,6 @@ export function liveJobToMapItem(
   };
 }
 
-export function liveShiftToMapItem(
-  shift: EnrichedLiveShiftPost,
-  savedShiftIds: ReadonlySet<string>,
-): WorkerMapItem | null {
-  if (!hasMappableClinicCoordinates(shift.clinic)) return null;
-
-  return {
-    kind: 'shift',
-    id: shift.id,
-    clinicId: shift.clinic.clinic_id,
-    clinicName: shift.clinic.clinic_name,
-    city: shift.clinic.city,
-    province: shift.clinic.province,
-    specialty: shift.clinic.specialty,
-    logoStoragePath: shift.clinic.logo_storage_path,
-    latitude: shift.clinic.latitude,
-    longitude: shift.clinic.longitude,
-    roleType: shift.role_type,
-    roleLabel: getRoleTypeLabel(shift.role_type),
-    title: formatShiftPostRoleTitle(shift.role_type),
-    pay: shift.compensation?.trim() || null,
-    detail: formatShiftPostMeta(shift) || null,
-    distanceKm: shift.distanceKm,
-    distanceLabel: shift.distanceLabel,
-    isSaved: savedShiftIds.has(shift.id),
-    hasApplied: false,
-    matchTier: null,
-  };
-}
-
 export function toWorkerMapItemsFromJobs(
   jobs: EnrichedLiveJobPost[],
   savedJobIds: ReadonlySet<string>,
@@ -121,15 +90,6 @@ export function toWorkerMapItemsFromJobs(
 ): WorkerMapItem[] {
   return jobs
     .map((job) => liveJobToMapItem(job, savedJobIds, appliedJobIds))
-    .filter((item): item is WorkerMapItem => item != null);
-}
-
-export function toWorkerMapItemsFromShifts(
-  shifts: EnrichedLiveShiftPost[],
-  savedShiftIds: ReadonlySet<string>,
-): WorkerMapItem[] {
-  return shifts
-    .map((shift) => liveShiftToMapItem(shift, savedShiftIds))
     .filter((item): item is WorkerMapItem => item != null);
 }
 

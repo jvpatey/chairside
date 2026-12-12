@@ -5,6 +5,7 @@ import { FadeInSection } from '@/components/dashboard/FadeInSection';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { IS_WEB, webOnlyStyle } from '@/lib/webPressableStyles';
 import { useThemedStyles } from '@/theme';
+import { webMotion } from '@/theme/web';
 
 type CoverageCardGridProps = {
   children: ReactNode;
@@ -15,7 +16,8 @@ type CoverageCardGridProps = {
 };
 
 /**
- * Home / hub card layout — single column on phone, 2-col (3 on xwide) on web.
+ * Home / hub card layout — single column on phone, 2-col on wide web,
+ * 3-col from ~1280px viewport (see GRID_THREE_COLUMNS_MIN_WIDTH).
  */
 export function CoverageCardGrid({
   children,
@@ -45,6 +47,9 @@ export function CoverageCardGrid({
         display: 'grid',
         gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
         alignItems: 'start',
+        transitionProperty: 'grid-template-columns',
+        transitionDuration: webMotion.normal,
+        transitionTimingFunction: webMotion.easingOut,
       } as ViewStyle)
     : styles.stackGrid;
 

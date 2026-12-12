@@ -9,6 +9,12 @@ export const BREAKPOINTS = {
   xwide: 1440,
 } as const;
 
+/**
+ * Viewport width where dashboard / browse card grids prefer 3 columns.
+ * Below `xwide` so typical laptop widths (with sidebar) still get three-up.
+ */
+export const GRID_THREE_COLUMNS_MIN_WIDTH = 1280;
+
 export const CONTENT_MAX_WIDTH = {
   phone: undefined as number | undefined,
   regular: 960,
