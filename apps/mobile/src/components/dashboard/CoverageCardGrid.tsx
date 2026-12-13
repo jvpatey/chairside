@@ -5,6 +5,7 @@ import { FadeInSection } from '@/components/dashboard/FadeInSection';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { IS_WEB, webOnlyStyle } from '@/lib/webPressableStyles';
 import { useThemedStyles } from '@/theme';
+import { webMotion } from '@/theme/web';
 
 type CoverageCardGridProps = {
   children: ReactNode;
@@ -15,7 +16,8 @@ type CoverageCardGridProps = {
 };
 
 /**
- * Home / hub card layout — single column on phone, 2-col (3 on xwide) on web.
+ * Home / hub card layout — single column on phone, 2-col on wide web,
+ * 3-col from ~1280px viewport (see GRID_THREE_COLUMNS_MIN_WIDTH).
  */
 export function CoverageCardGrid({
   children,
@@ -37,14 +39,32 @@ export function CoverageCardGrid({
     cell: {
       width: '100%' as const,
       minWidth: 0,
+      ...(useWebGrid
+        ? webOnlyStyle({
+            height: '100%',
+            display: 'flex',
+            flexDirection: 'column',
+            alignSelf: 'stretch',
+          } as ViewStyle)
+        : {}),
     },
+    cellChild: useWebGrid
+      ? webOnlyStyle({
+          flex: 1,
+          height: '100%',
+          alignSelf: 'stretch',
+        } as ViewStyle)
+      : {},
   }));
 
   const gridLayoutStyle: ViewStyle = useWebGrid
     ? webOnlyStyle({
         display: 'grid',
         gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-        alignItems: 'start',
+        alignItems: 'stretch',
+        transitionProperty: 'grid-template-columns',
+        transitionDuration: webMotion.normal,
+        transitionTimingFunction: webMotion.easingOut,
       } as ViewStyle)
     : styles.stackGrid;
 
@@ -55,9 +75,11 @@ export function CoverageCardGrid({
       {items.map((child, index) => (
         <View key={child.key ?? index} style={styles.cell}>
           {index < maxAnimatedItems ? (
-            <FadeInSection delayMs={index * 40}>{child}</FadeInSection>
+            <FadeInSection delayMs={index * 40} style={styles.cellChild}>
+              {child}
+            </FadeInSection>
           ) : (
-            child
+            <View style={styles.cellChild}>{child}</View>
           )}
         </View>
       ))}

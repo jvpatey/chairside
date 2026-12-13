@@ -23,6 +23,8 @@ type MasterDetailLayoutProps = {
   flushTop?: boolean;
   /** Equal-width master and detail panes. */
   equalPanes?: boolean;
+  /** Web-only: expand master over detail. Ignored on native. */
+  expandMaster?: boolean;
 };
 
 /**
@@ -40,6 +42,7 @@ export function MasterDetailLayout({
   alignToSidebar = false,
   flushTop = false,
   equalPanes = false,
+  expandMaster: _expandMaster = false,
 }: MasterDetailLayoutProps) {
   const { isTablet } = useResponsiveLayout();
   const styles = useThemedStyles(({ colors, spacing, radii, elevation }) => ({

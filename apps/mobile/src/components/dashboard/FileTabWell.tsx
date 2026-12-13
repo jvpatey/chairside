@@ -7,6 +7,7 @@ import { dashboardTabTokens } from '@/components/dashboard/dashboardTokens';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { resolveAccentColor, resolveAccentOnColor, resolveAccentSubtle } from '@/lib/accentColors';
 import { webListRowHoverStyles, webOnlyStyle, webPointer } from '@/lib/webPressableStyles';
+import { webScrollbarStyles } from '@/lib/webScrollbarStyles';
 import {
   colorWithAlpha,
   fontSemibold,
@@ -276,6 +277,14 @@ export function FileTabWell<T extends string = string>({
       flex: 1,
       minHeight: 0,
     },
+    inlinePanelScroll: {
+      flex: 1,
+      minHeight: 0,
+      ...webScrollbarStyles(),
+    },
+    inlinePanelScrollContent: {
+      flexGrow: 1,
+    },
     tabHovered: webListRowHoverStyles(colors),
     tabPressed: {
       opacity: 0.88,
@@ -448,7 +457,21 @@ export function FileTabWell<T extends string = string>({
     return (
       <View style={styles.inlineRoot}>
         {renderInlineTabs()}
-        {children != null ? <View style={styles.inlinePanel}>{children}</View> : null}
+        {children != null ? (
+          fillHeight ? (
+            <ScrollView
+              style={styles.inlinePanelScroll}
+              contentContainerStyle={styles.inlinePanelScrollContent}
+              nestedScrollEnabled
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator
+            >
+              {children}
+            </ScrollView>
+          ) : (
+            <View style={styles.inlinePanel}>{children}</View>
+          )
+        ) : null}
       </View>
     );
   }

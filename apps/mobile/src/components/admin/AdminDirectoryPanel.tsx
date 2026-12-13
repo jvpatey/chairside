@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import {
   AdminCreditBadge,
+  AdminCreditsUsedBadge,
   AdminFreePostsBadge,
   AdminSmsPill,
 } from '@/components/admin/AdminBadges';
@@ -39,6 +40,7 @@ type ClinicSortKey =
   | 'clinicName'
   | 'email'
   | 'creditBalance'
+  | 'creditsSpent'
   | 'freeFillInsUsed'
   | 'signedUpAt'
   | 'lastSignInAt';
@@ -90,7 +92,8 @@ function toProfessionalDeleteTarget(pro: AdminStatsProfessionalRow): AdminDelete
 const CLINIC_SORT_OPTIONS: Array<{ key: ClinicSortKey; label: string }> = [
   { key: 'clinicName', label: 'Name' },
   { key: 'email', label: 'Email' },
-  { key: 'creditBalance', label: 'Credits' },
+  { key: 'creditBalance', label: 'Balance' },
+  { key: 'creditsSpent', label: 'Credits used' },
   { key: 'freeFillInsUsed', label: 'Free used' },
   { key: 'signedUpAt', label: 'Signed up' },
   { key: 'lastSignInAt', label: 'Last signed in' },
@@ -378,7 +381,9 @@ export function AdminDirectoryPanel({
             c.clinicName.toLowerCase().includes(q) ||
             (c.email?.toLowerCase().includes(q) ?? false) ||
             c.accountType.toLowerCase().includes(q) ||
-            String(c.creditBalance).includes(q),
+            String(c.creditBalance).includes(q) ||
+            String(c.creditsSpent).includes(q) ||
+            String(c.creditsPurchased).includes(q),
         )
       : [...clinics];
 
@@ -389,7 +394,11 @@ export function AdminDirectoryPanel({
         const cmp = left - right;
         return sortAsc ? cmp : -cmp;
       }
-      if (clinicSortKey === 'creditBalance' || clinicSortKey === 'freeFillInsUsed') {
+      if (
+        clinicSortKey === 'creditBalance' ||
+        clinicSortKey === 'creditsSpent' ||
+        clinicSortKey === 'freeFillInsUsed'
+      ) {
         const cmp = a[clinicSortKey] - b[clinicSortKey];
         return sortAsc ? cmp : -cmp;
       }
@@ -568,7 +577,7 @@ export function AdminDirectoryPanel({
           onChangeText={setQuery}
           placeholder={
             tab === 'clinics'
-              ? 'Search clinics, email, credits…'
+              ? 'Search clinics, email, credits used…'
               : 'Search name, email, role, SMS…'
           }
           placeholderTextColor={colors.labelTertiary}
@@ -611,6 +620,10 @@ export function AdminDirectoryPanel({
                 </View>
                 <View style={styles.cardMetaRow}>
                   <AdminCreditBadge balance={clinic.creditBalance} />
+                  <AdminCreditsUsedBadge
+                    spent={clinic.creditsSpent ?? 0}
+                    purchased={clinic.creditsPurchased ?? 0}
+                  />
                   <AdminFreePostsBadge
                     used={clinic.freeFillInsUsed}
                     allowance={clinic.freeAllowance}
@@ -643,15 +656,21 @@ export function AdminDirectoryPanel({
               )}
               {renderSortHeader(
                 clinicSortKey === 'creditBalance',
-                'Credits',
+                'Balance',
                 () => toggleClinicSort('creditBalance'),
-                { flex: 0.8, minWidth: 70 },
+                { flex: 0.75, minWidth: 70 },
+              )}
+              {renderSortHeader(
+                clinicSortKey === 'creditsSpent',
+                'Credits used',
+                () => toggleClinicSort('creditsSpent'),
+                { flex: 1, minWidth: 100 },
               )}
               {renderSortHeader(
                 clinicSortKey === 'freeFillInsUsed',
                 'Free used',
                 () => toggleClinicSort('freeFillInsUsed'),
-                { flex: 0.9, minWidth: 80 },
+                { flex: 0.85, minWidth: 80 },
               )}
               {renderSortHeader(
                 clinicSortKey === 'signedUpAt',
@@ -690,10 +709,16 @@ export function AdminDirectoryPanel({
                           {clinic.email ?? '—'}
                         </Text>
                       </View>
-                      <View style={[styles.cell, { flex: 0.8, minWidth: 70 }]}>
+                      <View style={[styles.cell, { flex: 0.75, minWidth: 70 }]}>
                         <AdminCreditBadge balance={clinic.creditBalance} />
                       </View>
-                      <View style={[styles.cell, { flex: 0.9, minWidth: 80 }]}>
+                      <View style={[styles.cell, { flex: 1, minWidth: 100 }]}>
+                        <AdminCreditsUsedBadge
+                          spent={clinic.creditsSpent ?? 0}
+                          purchased={clinic.creditsPurchased ?? 0}
+                        />
+                      </View>
+                      <View style={[styles.cell, { flex: 0.85, minWidth: 80 }]}>
                         <AdminFreePostsBadge
                           used={clinic.freeFillInsUsed}
                           allowance={clinic.freeAllowance}

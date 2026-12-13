@@ -6,9 +6,7 @@ import {
   groupWorkerMapItemsByClinic,
   hasMappableClinicCoordinates,
   liveJobToMapItem,
-  liveShiftToMapItem,
   toWorkerMapItemsFromJobs,
-  toWorkerMapItemsFromShifts,
 } from '@/lib/workerMapItems';
 import { buildMapBoundsFromCoordinates, getProvinceMapCenter } from '@/lib/workerMapRegion';
 
@@ -118,19 +116,6 @@ describe('liveJobToMapItem', () => {
   });
 });
 
-describe('liveShiftToMapItem', () => {
-  it('maps enriched shifts with role label, title, and pay', () => {
-    const item = liveShiftToMapItem(buildShift(), new Set(['shift-1']));
-    expect(item).toMatchObject({
-      kind: 'shift',
-      roleLabel: 'Dental Assistant',
-      title: 'Dental Assistant',
-      pay: '$250/day',
-      isSaved: true,
-    });
-  });
-});
-
 describe('groupWorkerMapItemsByClinic', () => {
   it('groups multiple posts at the same clinic into one pin', () => {
     const items = toWorkerMapItemsFromJobs(
@@ -165,17 +150,6 @@ describe('groupWorkerMapItemsByClinic', () => {
     expect(groups[0].hasSaved).toBe(true);
     expect(groups[0].hasApplied).toBe(true);
     expect(groups[0].logoStoragePath).toBeNull();
-  });
-
-  it('groups jobs and shifts together for one clinic', () => {
-    const jobItems = toWorkerMapItemsFromJobs([buildJob()], new Set(), new Set());
-    const shiftItems = toWorkerMapItemsFromShifts([buildShift({ id: 'shift-2' })], new Set());
-    const groups = groupWorkerMapItemsByClinic([...jobItems, ...shiftItems]);
-
-    expect(groups).toHaveLength(1);
-    expect(groups[0].jobCount).toBe(1);
-    expect(groups[0].shiftCount).toBe(1);
-    expect(groups[0].items).toHaveLength(2);
   });
 });
 

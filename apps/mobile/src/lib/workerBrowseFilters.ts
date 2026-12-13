@@ -223,10 +223,10 @@ function sortShifts(
         return (a.shift_date ?? '\uffff').localeCompare(b.shift_date ?? '\uffff');
       }
       case 'oldest':
-        return (a.shift_date ?? '\uffff').localeCompare(b.shift_date ?? '\uffff');
+        return a.created_at.localeCompare(b.created_at);
       case 'newest':
       default:
-        return (b.shift_date ?? '').localeCompare(a.shift_date ?? '');
+        return b.created_at.localeCompare(a.created_at);
     }
   });
 }
@@ -336,7 +336,7 @@ export const DEFAULT_WORKER_ROLE_BROWSE_FILTERS: WorkerRoleBrowseFiltersState = 
 export const DEFAULT_WORKER_FILLIN_BROWSE_FILTERS: WorkerFillInBrowseFiltersState = {
   searchQuery: '',
   roleTypeFilter: 'all',
-  sort: 'recommended',
+  sort: 'newest',
   distanceFilter: 'all',
   softwareFilter: 'all',
   payListedFilter: 'all',

@@ -24,7 +24,7 @@ Other accounts never see the entry points; the Edge Function returns 403.
 | Permanent roles | Open / filled roles, same clinic vs sourced split |
 | Fill-in credits | Purchased, outstanding balance, spent, free fill-ins used |
 | Reach & mix | Pros by role, individual vs group clinics, SMS opt-in rate |
-| Directory | Per-clinic credit balance + free usage; per-pro SMS on/off; delete |
+| Directory | Per-clinic credit balance, purchased credits used, free usage; per-pro SMS on/off; delete |
 
 Payload comes from `admin-stats` (`packages/api/src/adminStats.ts`).
 

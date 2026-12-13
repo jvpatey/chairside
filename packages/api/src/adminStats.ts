@@ -8,6 +8,10 @@ export type AdminStatsClinicRow = {
   accountType: 'individual' | 'group' | string;
   /** Current fill-in credit balance (purchases − spends + refunds). */
   creditBalance: number;
+  /** Purchased credits granted (ledger `purchase` deltas). */
+  creditsPurchased: number;
+  /** Purchased credits used on fill-ins (spend − refund), org-wide. */
+  creditsSpent: number;
   /** Free fill-ins used (net of refunds), org-wide. */
   freeFillInsUsed: number;
   freeAllowance: number;

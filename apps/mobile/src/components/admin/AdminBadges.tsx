@@ -96,3 +96,46 @@ export function AdminFreePostsBadge({
     </View>
   );
 }
+
+/** Purchased fill-in credits this clinic has spent (net of refunds). */
+export function AdminCreditsUsedBadge({
+  spent,
+  purchased,
+}: {
+  spent: number;
+  purchased: number;
+}) {
+  const { colors } = useTheme();
+  const hasActivity = spent > 0 || purchased > 0;
+  const styles = useThemedStyles(() => ({
+    badge: {
+      alignSelf: 'flex-start',
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 999,
+    },
+    text: {
+      fontFamily: fontSemibold,
+      fontSize: 12,
+    },
+  }));
+
+  return (
+    <View
+      style={[
+        styles.badge,
+        { backgroundColor: hasActivity ? colors.secondarySubtle : colors.fillSubtle },
+      ]}
+    >
+      <Text
+        style={[
+          styles.text,
+          { color: hasActivity ? colors.secondary : colors.labelSecondary },
+        ]}
+      >
+        {spent} used
+        {purchased > 0 ? ` / ${purchased} bought` : ''}
+      </Text>
+    </View>
+  );
+}

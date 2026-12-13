@@ -125,6 +125,10 @@ export function FillInListingCard({
 
   const styles = useThemedStyles(({ colors, spacing }) => ({
     header: {
+      gap: spacing.sm,
+      minWidth: 0,
+    },
+    dateHours: {
       gap: spacing.xs,
       minWidth: 0,
     },
@@ -259,15 +263,17 @@ export function FillInListingCard({
       <Text style={styles.role} numberOfLines={1}>
         {roleTitle}
       </Text>
-      <View style={styles.titleRow}>
-        <Text style={styles.title} numberOfLines={1}>
-          {dateLabel}
+      <View style={styles.dateHours}>
+        <View style={styles.titleRow}>
+          <Text style={styles.title} numberOfLines={1}>
+            {dateLabel}
+          </Text>
+          {isFeatured ? <FeaturedListingBadge accent={resolvedAccent} size="sm" /> : null}
+        </View>
+        <Text style={styles.detailLine} numberOfLines={2}>
+          {hoursLabel}
         </Text>
-        {isFeatured ? <FeaturedListingBadge accent={resolvedAccent} size="sm" /> : null}
       </View>
-      <Text style={styles.detailLine} numberOfLines={2}>
-        {hoursLabel}
-      </Text>
       <Text style={styles.meta} numberOfLines={1}>
         <Text style={styles.metaName}>{isGroup ? `${clinicName} · Group` : clinicName}</Text>
         {location ? ` · ${location}` : ''}

@@ -252,6 +252,8 @@ Deno.serve(async (req) => {
     ]);
 
     const creditBalanceByClinic = new Map<string, number>();
+    const creditsPurchasedByClinic = new Map<string, number>();
+    const creditsSpentByClinic = new Map<string, number>();
     const freeUsedByClinic = new Map<string, number>();
     let creditsPurchased = 0;
     let creditsSpent = 0;
@@ -266,10 +268,22 @@ Deno.serve(async (req) => {
 
       if (row.reason === 'purchase' && delta > 0) {
         creditsPurchased += delta;
+        creditsPurchasedByClinic.set(
+          row.clinic_id,
+          (creditsPurchasedByClinic.get(row.clinic_id) ?? 0) + delta,
+        );
       } else if (row.reason === 'spend') {
         creditsSpent += 1;
+        creditsSpentByClinic.set(
+          row.clinic_id,
+          (creditsSpentByClinic.get(row.clinic_id) ?? 0) + 1,
+        );
       } else if (row.reason === 'refund') {
         creditsSpent = Math.max(0, creditsSpent - 1);
+        creditsSpentByClinic.set(
+          row.clinic_id,
+          Math.max(0, (creditsSpentByClinic.get(row.clinic_id) ?? 0) - 1),
+        );
       } else if (row.reason === 'free_post') {
         freeFillInsUsed += 1;
         freeUsedByClinic.set(
@@ -315,6 +329,8 @@ Deno.serve(async (req) => {
           email: auth?.email ?? null,
           accountType,
           creditBalance: creditBalanceByClinic.get(clinic.id) ?? 0,
+          creditsPurchased: creditsPurchasedByClinic.get(clinic.id) ?? 0,
+          creditsSpent: creditsSpentByClinic.get(clinic.id) ?? 0,
           freeFillInsUsed: freeUsedByClinic.get(clinic.id) ?? 0,
           freeAllowance,
           signedUpAt: auth?.signedUpAt ?? clinic.created_at,

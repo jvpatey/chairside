@@ -74,6 +74,9 @@ export {
   TABLET_SIDEBAR_WIDTH,
 } from '@/components/navigation/sidebarDimensions';
 
+/** Same rounded-rect for nav hit targets and the sliding active pill (expanded + collapsed). */
+const SIDEBAR_NAV_ITEM_RADIUS = 10;
+
 function getSidebarRoutes(
   state: BottomTabBarProps['state'],
   descriptors: BottomTabBarProps['descriptors'],
@@ -355,8 +358,8 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
       minHeight: 44,
       paddingVertical: 8,
       paddingHorizontal: spacing.sm,
-      borderRadius: isWeb ? 10 : 8,
-      marginBottom: spacing.xs,
+      borderRadius: SIDEBAR_NAV_ITEM_RADIUS,
+      marginBottom: 0,
       overflow: 'visible',
       ...webPointer(),
     },
@@ -364,8 +367,9 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
       justifyContent: 'center',
       alignSelf: 'center',
       width: 40,
+      height: 40,
       paddingHorizontal: 0,
-      paddingVertical: 9,
+      paddingVertical: 0,
       gap: 0,
     },
     accountRowLabel: {
@@ -472,10 +476,10 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
     },
     navCollapsed: {
       alignItems: 'center',
-      gap: spacing.xs,
+      gap: spacing.sm,
     },
     sectionGroup: {
-      gap: 2,
+      gap: spacing.sm,
     },
     sectionDivider: {
       height: 0.5,
@@ -500,9 +504,11 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
       paddingTop: spacing.sm,
       paddingBottom: spacing.sm,
       marginTop: spacing.sm,
+      gap: spacing.sm,
     },
     footerCollapsed: {
       alignItems: 'center',
+      gap: spacing.sm,
     },
     item: {
       flexDirection: 'row',
@@ -511,7 +517,7 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
       minHeight: 40,
       paddingVertical: 9,
       paddingHorizontal: spacing.sm,
-      borderRadius: isWeb ? 10 : 8,
+      borderRadius: SIDEBAR_NAV_ITEM_RADIUS,
       position: 'relative',
       overflow: 'hidden',
       zIndex: 1,
@@ -542,8 +548,10 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
       justifyContent: 'center',
       alignSelf: 'center',
       width: 40,
+      height: 40,
+      minHeight: 40,
       paddingHorizontal: 0,
-      paddingVertical: 9,
+      paddingVertical: 0,
       gap: 0,
     },
     itemActive: {
@@ -682,7 +690,7 @@ export function TabletSidebar({ state, descriptors, navigation, role }: TabletSi
           height,
           backgroundColor,
           accentColor,
-          borderRadius: isCollapsed ? width / 2 : 12,
+          borderRadius: SIDEBAR_NAV_ITEM_RADIUS,
         });
       },
       () => {},

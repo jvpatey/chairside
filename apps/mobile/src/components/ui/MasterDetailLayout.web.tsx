@@ -12,6 +12,7 @@ import {
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { getWebTabletContentTopPadding } from '@/lib/breakpoints';
 import { webOnlyStyle, webPointer } from '@/lib/webPressableStyles';
+import { MASTER_EXPAND_MS } from '@/components/ui/masterDetailMotion';
 import { useTheme, useThemedStyles } from '@/theme';
 import { getWebShadow, webMotion, webTransition } from '@/theme/web';
 
@@ -19,10 +20,28 @@ const DEFAULT_MASTER_WIDTH = 380;
 const CONTEXT_WIDTH = 320;
 const CONTEXT_RAIL_WIDTH = 44;
 
+/** General pane sizing (context collapse, fixed master width). */
 const PANE_TRANSITION = webOnlyStyle({
   transitionProperty: 'width, flex, flex-grow, flex-basis, max-width, opacity',
   transitionDuration: webMotion.normal,
   transitionTimingFunction: webMotion.easingOut,
+} as ViewStyle);
+
+/** Equal-pane expand/collapse — CSS grid `fr` tracks interpolate; flex grow does not. */
+const MASTER_EXPAND_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+
+const EQUAL_PANE_ROW_TRANSITION = webOnlyStyle({
+  display: 'grid',
+  alignItems: 'stretch',
+  transitionProperty: 'grid-template-columns, gap',
+  transitionDuration: `${MASTER_EXPAND_MS}ms`,
+  transitionTimingFunction: MASTER_EXPAND_EASE,
+} as ViewStyle);
+
+const DETAIL_EXPAND_TRANSITION = webOnlyStyle({
+  transitionProperty: 'opacity, border-width, box-shadow',
+  transitionDuration: `${Math.round(MASTER_EXPAND_MS * 0.55)}ms`,
+  transitionTimingFunction: MASTER_EXPAND_EASE,
 } as ViewStyle);
 
 type MasterDetailLayoutProps = {
@@ -45,6 +64,11 @@ type MasterDetailLayoutProps = {
   flushTop?: boolean;
   /** Equal-width master and detail panes (e.g. worker Fill-ins). */
   equalPanes?: boolean;
+  /**
+   * Expand the master pane to fill the row while collapsing detail with a CSS width/opacity
+   * transition — keeps the master tree mounted (no layout swap flash).
+   */
+  expandMaster?: boolean;
 };
 
 /** Web master/detail with optional third context pane at xwide widths. */
@@ -61,6 +85,7 @@ export function MasterDetailLayout({
   alignToSidebar = false,
   flushTop = false,
   equalPanes = false,
+  expandMaster = false,
 }: MasterDetailLayoutProps) {
   const insets = useSafeAreaInsets();
   const { colors, spacing } = useTheme();
@@ -73,7 +98,7 @@ export function MasterDetailLayout({
   const atmosphereLayer = showAtmosphere ? (
     <AppAtmosphere intensity={tabAtmosphere} accent={tabAtmosphereAccent} />
   ) : null;
-  const showContext = Boolean(context) && isXWide;
+  const showContext = Boolean(context) && isXWide && !expandMaster;
   const contextCollapsible = showContext && Boolean(onContextCollapsedChange);
   const contextExpanded = !contextCollapsed || !contextCollapsible;
   const contextPaneWidth = contextExpanded ? CONTEXT_WIDTH : CONTEXT_RAIL_WIDTH;
@@ -111,6 +136,16 @@ export function MasterDetailLayout({
     detailPane: {
       overflow: 'visible' as const,
     },
+    /** Grid children — width comes from `grid-template-columns`, not flex. */
+    equalPaneCell: {
+      minWidth: 0,
+      minHeight: 0,
+      width: 'auto' as const,
+      maxWidth: 'none' as const,
+      flexGrow: 0,
+      flexShrink: 0,
+      flexBasis: 'auto' as const,
+    },
     roundedShell: {
       borderRadius: radii.lg,
       borderWidth: StyleSheet.hairlineWidth,
@@ -122,11 +157,9 @@ export function MasterDetailLayout({
       backgroundColor: colors.background,
     },
     masterFixed: {
-      width: equalPanes ? undefined : masterWidth,
-      flex: equalPanes ? 1 : undefined,
-      flexShrink: equalPanes ? 1 : 0,
-      flexGrow: equalPanes ? 1 : 0,
-      minWidth: equalPanes ? 0 : undefined,
+      width: masterWidth,
+      flexShrink: 0,
+      flexGrow: 0,
       ...(roundedPanes
         ? null
         : {
@@ -139,8 +172,8 @@ export function MasterDetailLayout({
       flex: 1,
       flexShrink: 1,
       flexGrow: 1,
-      minWidth: equalPanes ? 0 : masterWidth,
-      maxWidth: equalPanes ? undefined : '42%',
+      minWidth: masterWidth,
+      maxWidth: '42%',
       ...(roundedPanes
         ? null
         : {
@@ -156,14 +189,19 @@ export function MasterDetailLayout({
         : { backgroundColor: passThroughAtmosphere ? 'transparent' : colors.background }),
     },
     detailExpanded: {
-      flex: equalPanes ? 1 : 1.45,
+      flex: 1.45,
       flexShrink: 1,
-      flexGrow: equalPanes ? 1 : 1.45,
+      flexGrow: 1.45,
     },
     detailCompact: {
       flex: 1,
       flexShrink: 1,
       flexGrow: 1,
+    },
+    detailCollapsedVisual: {
+      opacity: 0,
+      borderWidth: 0,
+      boxShadow: 'none' as ViewStyle['boxShadow'],
     },
     contextPane: {
       flexShrink: 0,
@@ -208,6 +246,22 @@ export function MasterDetailLayout({
     return <View style={[styles.root, style]}>{master}</View>;
   }
 
+  // Equal panes: animate via interpolatable grid tracks. Other splits keep flex + width.
+  const useEqualGrid = equalPanes;
+  const masterPaneStyle = useEqualGrid
+    ? styles.equalPaneCell
+    : contextExpanded
+      ? styles.masterFixed
+      : styles.masterExpanded;
+  const detailPaneStyle = useEqualGrid
+    ? styles.equalPaneCell
+    : contextExpanded
+      ? styles.detailCompact
+      : styles.detailExpanded;
+  const equalGridColumns = expandMaster
+    ? 'minmax(0, 1fr) 0fr'
+    : 'minmax(0, 1fr) minmax(0, 1fr)';
+
   return (
     <View style={[styles.root, style]}>
       <View
@@ -215,14 +269,22 @@ export function MasterDetailLayout({
           styles.row,
           roundedPanes ? styles.rowRounded : null,
           roundedPanes ? { paddingTop: roundedTopPadding } : null,
-        ]}>
+          useEqualGrid ? EQUAL_PANE_ROW_TRANSITION : PANE_TRANSITION,
+          useEqualGrid
+            ? ({
+                gridTemplateColumns: equalGridColumns,
+                gap: expandMaster ? 0 : spacing.md,
+              } as ViewStyle)
+            : null,
+        ]}
+      >
         <View
           style={[
             styles.pane,
             styles.paneClip,
             roundedPanes ? styles.roundedShell : null,
-            contextExpanded ? styles.masterFixed : styles.masterExpanded,
-            PANE_TRANSITION,
+            masterPaneStyle,
+            useEqualGrid ? null : PANE_TRANSITION,
           ]}
         >
           {!roundedPanes ? atmosphereLayer : null}
@@ -230,14 +292,18 @@ export function MasterDetailLayout({
         </View>
 
         <View
+          pointerEvents={expandMaster ? 'none' : 'auto'}
+          accessibilityElementsHidden={expandMaster}
+          importantForAccessibility={expandMaster ? 'no-hide-descendants' : 'auto'}
           style={[
             styles.pane,
-            roundedPanes ? styles.paneClip : styles.detailPane,
+            roundedPanes || expandMaster ? styles.paneClip : styles.detailPane,
             roundedPanes ? styles.roundedShell : null,
             roundedPanes ? styles.roundedDetailShell : null,
             styles.detailBase,
-            contextExpanded ? styles.detailCompact : styles.detailExpanded,
-            PANE_TRANSITION,
+            detailPaneStyle,
+            expandMaster ? styles.detailCollapsedVisual : null,
+            useEqualGrid ? DETAIL_EXPAND_TRANSITION : PANE_TRANSITION,
           ]}
         >
           <View style={styles.paneContent}>{detail}</View>

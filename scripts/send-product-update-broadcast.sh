@@ -22,7 +22,7 @@ API_BASE="${PINGRAM_API_URL:-https://api.ca.pingram.io}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-FROM_NAME="${PRODUCT_UPDATE_FROM_NAME:-Jeffrey Patey}"
+FROM_NAME="${PRODUCT_UPDATE_FROM_NAME:-Chairside}"
 FROM_ADDRESS="${PRODUCT_UPDATE_FROM_ADDRESS:-jeffrey@chairsidedental.app}"
 REPLY_TO="${PRODUCT_UPDATE_REPLY_TO:-jeffreyvpatey@gmail.com}"
 TYPE_ID="product_updates"
@@ -45,7 +45,7 @@ Usage:
 Env:
   PINGRAM_API_KEY              Required
   PINGRAM_API_URL              Default https://api.ca.pingram.io
-  PRODUCT_UPDATE_FROM_NAME      Default Jeffrey Patey
+  PRODUCT_UPDATE_FROM_NAME      Default Chairside
   PRODUCT_UPDATE_FROM_ADDRESS   Default jeffrey@chairsidedental.app
   PRODUCT_UPDATE_REPLY_TO       Default jeffreyvpatey@gmail.com
 EOF

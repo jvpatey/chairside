@@ -21,11 +21,11 @@ import { DashboardSectionHeader } from '@/components/dashboard/DashboardSectionH
 import { FillInAvailabilityStatusRow } from '@/components/worker/FillInAvailabilityStatusRow';
 import { FillInListingCard } from '@/components/worker/FillInListingCard';
 import { FeaturedListingsSectionHeader } from '@/components/worker/FeaturedListingsDivider';
-import { WorkerBrowseWebLayout } from '@/components/web/browse/WorkerBrowseWebLayout';
-import { WorkerBrowseMap } from '@/components/worker/WorkerBrowseMap';
-import { WorkerBrowseViewToggle } from '@/components/worker/WorkerBrowseViewToggle';
-import { WorkerBrowseViewTransition } from '@/components/worker/WorkerBrowseViewTransition';
 import { WorkerBrowseSearchBar } from '@/components/worker/WorkerBrowseSearchBar';
+import {
+  WorkerFillInLayoutToggle,
+  type WorkerFillInLayoutMode,
+} from '@/components/worker/WorkerFillInLayoutToggle';
 import {
   WorkerShiftDetailPanel,
   type WorkerShiftDetailOutcome,
@@ -36,6 +36,7 @@ import { CoverageCardGrid } from '@/components/dashboard/CoverageCardGrid';
 import { WorkerApplicationListCard } from '@/components/worker/WorkerApplicationListCard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { MasterDetailLayout } from '@/components/ui/MasterDetailLayout';
+import { MASTER_EXPAND_MS } from '@/components/ui/masterDetailMotion';
 import { Screen } from '@/components/ui/Screen';
 import { useApplicationTabBadge } from '@/contexts/ApplicationTabBadgeContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -57,7 +58,6 @@ import {
 } from '@/lib/fillInFilters';
 import { FILL_IN_ICON } from '@/lib/fillInIcons';
 import { redirectEmbeddedCalendarDeepLink } from '@/lib/calendarNavigation';
-import type { WorkerBrowseViewMode } from '@/lib/postingFilters';
 import { toShiftCelebrationCandidates } from '@/lib/hiringCelebrationCandidates';
 import {
   DEFAULT_WORKER_FILLIN_BROWSE_FILTERS,
@@ -65,11 +65,6 @@ import {
   type EnrichedLiveShiftPost,
 } from '@/lib/workerBrowseFilters';
 import { getWorkerShiftDetailRoute, WORKER_FILLIN_AVAILABILITY } from '@/lib/routing';
-import {
-  countUnmappablePosts,
-  groupWorkerMapItemsByClinic,
-  toWorkerMapItemsFromShifts,
-} from '@/lib/workerMapItems';
 import { IS_WEB } from '@/lib/webPressableStyles';
 import { useThemedStyles } from '@/theme';
 
@@ -84,7 +79,8 @@ export default function FillInsScreen() {
   const hasAppliedDefaultTab = useRef(
     typeof params.tab === 'string' && isFillInsTabMode(params.tab),
   );
-  const [viewMode, setViewMode] = useState<WorkerBrowseViewMode>('list');
+  const [listExpanded, setListExpanded] = useState(false);
+  const [expandedShiftId, setExpandedShiftId] = useState<string | null>(null);
   const [selectedShiftId, setSelectedShiftId] = useState<string | null>(
     typeof params.shiftId === 'string' ? params.shiftId : null,
   );
@@ -308,20 +304,23 @@ export default function FillInsScreen() {
     upcomingInProgress,
   ]);
 
-  const canUseMap = selectedMode === 'open';
-  const useMapLayout = canUseMap && viewMode === 'map';
-  const showOpenMap = useMapLayout && !isLoading && filteredShifts.length > 0;
-  const useWebSplitMap =
-    IS_WEB && isWide && useMapLayout && !isLoading && filteredShifts.length > 0;
-  // Detail split only when not in map mode.
-  const useDetailSplit = useSplit && !useMapLayout;
-  const fillViewport = useDetailSplit || (showOpenMap && !useWebSplitMap);
+  // Nearby browse expand is web-wide only; other tabs always use split when wide.
+  const browseExpanded = useSplit && selectedMode === 'open' && listExpanded;
+  const useDetailSplit = useSplit && !browseExpanded;
+  const fillViewport = useSplit;
+  /** Keep 1-col until the master pane has room, so the grid doesn't reflow mid-squeeze. */
+  const [multiColReady, setMultiColReady] = useState(false);
 
   useEffect(() => {
-    if (!canUseMap && viewMode === 'map') {
-      setViewMode('list');
+    if (!browseExpanded) {
+      setExpandedShiftId(null);
+      setMultiColReady(false);
+      return;
     }
-  }, [canUseMap, viewMode]);
+    // Flip to multi-col once the master pane is mostly open.
+    const timer = setTimeout(() => setMultiColReady(true), Math.round(MASTER_EXPAND_MS * 0.45));
+    return () => clearTimeout(timer);
+  }, [browseExpanded]);
 
   useEffect(() => {
     if (!useDetailSplit) {
@@ -355,33 +354,21 @@ export default function FillInsScreen() {
     });
   }, [isLoading, params.shiftId, selectableShiftIds, useDetailSplit]);
 
-  const mapGroups = useMemo(
-    () => groupWorkerMapItemsByClinic(toWorkerMapItemsFromShifts(filteredShifts, savedShiftIds)),
-    [filteredShifts, savedShiftIds],
-  );
-  const unmappableShiftCount = useMemo(
-    () => countUnmappablePosts(filteredShifts),
-    [filteredShifts],
-  );
-  const workerCoords =
-    workerProfile?.latitude != null && workerProfile?.longitude != null
-      ? { latitude: workerProfile.latitude, longitude: workerProfile.longitude }
-      : null;
-
   const handleSelectShift = useCallback(
     (shiftId: string) => {
       pinnedShiftIdRef.current = null;
       if (useSplit) {
         setSelectedShiftId(shiftId);
-        if (viewMode === 'map') {
-          setViewMode('list');
-        }
         return;
       }
       router.push(getWorkerShiftDetailRoute(shiftId, 'fill-ins-tab'));
     },
-    [useSplit, viewMode],
+    [useSplit],
   );
+
+  const handleLayoutModeChange = useCallback((mode: WorkerFillInLayoutMode) => {
+    setListExpanded(mode === 'expanded');
+  }, []);
 
   const handleApplicationSelect = useCallback(
     (applicationId: string) => {
@@ -409,24 +396,6 @@ export default function FillInsScreen() {
     setSelectedShiftId(null);
   }, []);
 
-  const mapElement = (
-    <WorkerBrowseMap
-      groups={mapGroups}
-      workerCoords={workerCoords}
-      province={province}
-      unmappableCount={unmappableShiftCount}
-      workerHasCoordinates={workerCoords != null}
-      onSelectItem={(item) => {
-        if (useSplit) {
-          setSelectedShiftId(item.id);
-          setViewMode('list');
-          return;
-        }
-        router.push(getWorkerShiftDetailRoute(item.id, 'fill-ins-tab'));
-      }}
-    />
-  );
-
   const styles = useThemedStyles(({ spacing }) => ({
     content: { gap: spacing.lg },
     contentFill: { flex: 1, minHeight: 0 },
@@ -438,7 +407,7 @@ export default function FillInsScreen() {
     chrome: {
       flexShrink: 0,
       gap: spacing.md,
-      paddingHorizontal: useDetailSplit ? spacing.lg : 0,
+      paddingHorizontal: useSplit ? spacing.lg : 0,
     },
     splitBody: {
       flex: 1,
@@ -475,12 +444,6 @@ export default function FillInsScreen() {
       gap: spacing.md,
     },
     searchField: { flex: 1, minWidth: 0 },
-    mapPanel: {
-      width: '100%' as const,
-      overflow: 'hidden' as const,
-      flex: 1,
-      minHeight: 0,
-    },
     applicationGroup: { gap: spacing.sm },
   }));
 
@@ -525,6 +488,8 @@ export default function FillInsScreen() {
   const showOpenFeaturedDivider =
     featuredOpenShifts.length > 0 && standardOpenShifts.length > 0;
 
+  const openGridColumns = useSplit ? (browseExpanded && multiColReady ? undefined : 1) : undefined;
+
   const renderOpenListingCard = (shift: EnrichedLiveShiftPost) => (
     <FillInListingCard
       key={shift.id}
@@ -532,9 +497,20 @@ export default function FillInsScreen() {
       distanceLabel={shift.distanceLabel}
       isSaved={savedShiftIds.has(shift.id)}
       onToggleSaved={() => void handleToggleSavedShift(shift.id, !savedShiftIds.has(shift.id))}
-      onRequested={() => void load()}
+      onRequested={() => {
+        if (browseExpanded) {
+          setExpandedShiftId(null);
+        }
+        void load();
+      }}
       selected={useDetailSplit && selectedShiftId === shift.id}
       onSelect={useDetailSplit ? () => handleSelectShift(shift.id) : undefined}
+      expanded={browseExpanded ? expandedShiftId === shift.id : undefined}
+      onExpandChange={
+        browseExpanded
+          ? (next) => setExpandedShiftId(next ? shift.id : null)
+          : undefined
+      }
     />
   );
 
@@ -549,7 +525,12 @@ export default function FillInsScreen() {
             accessibilityLabel="Search open fill-ins"
           />
         </View>
-        <WorkerBrowseViewToggle selected={viewMode} onChange={setViewMode} />
+        {useSplit ? (
+          <WorkerFillInLayoutToggle
+            selected={listExpanded ? 'expanded' : 'split'}
+            onChange={handleLayoutModeChange}
+          />
+        ) : null}
         <WorkerFillInBrowseFilters
           roleTypeFilter={roleTypeFilter}
           sort={sort}
@@ -594,7 +575,7 @@ export default function FillInsScreen() {
         />
       ) : null}
       {featuredOpenShifts.length > 0 ? (
-        <CoverageCardGrid columns={useDetailSplit ? 1 : undefined}>
+        <CoverageCardGrid columns={openGridColumns}>
           {featuredOpenShifts.map(renderOpenListingCard)}
         </CoverageCardGrid>
       ) : null}
@@ -602,7 +583,7 @@ export default function FillInsScreen() {
         <FeaturedListingsSectionHeader label="More fill-ins" variant="rest" />
       ) : null}
       {standardOpenShifts.length > 0 ? (
-        <CoverageCardGrid columns={useDetailSplit ? 1 : undefined}>
+        <CoverageCardGrid columns={openGridColumns}>
           {standardOpenShifts.map(renderOpenListingCard)}
         </CoverageCardGrid>
       ) : null}
@@ -630,17 +611,9 @@ export default function FillInsScreen() {
 
   const tabListBody =
     selectedMode === 'open' ? (
-      <View style={[styles.panel, showOpenMap && !useWebSplitMap ? styles.panelFill : null]}>
+      <View style={[styles.panel, useSplit ? styles.panelFill : null]}>
         {openBrowseControls}
-        {useWebSplitMap ? (
-          <WorkerBrowseWebLayout showMap list={openListContent} map={mapElement} />
-        ) : (
-          <WorkerBrowseViewTransition
-            mode={showOpenMap ? 'map' : 'list'}
-            style={showOpenMap ? styles.mapPanel : undefined}>
-            {showOpenMap ? mapElement : openListContent}
-          </WorkerBrowseViewTransition>
-        )}
+        {openListContent}
       </View>
     ) : selectedMode === 'pending' ? (
       isLoading ? (
@@ -758,15 +731,15 @@ export default function FillInsScreen() {
         title="Fill-ins"
         subtitle="Same-day cover by text — manage requests and confirmed shifts here."
         softHeaderDivider
-        fillsContainer={fillViewport || useDetailSplit}
-        scroll={!fillViewport && !useDetailSplit}
-        scrollEnabled={!fillViewport && !useDetailSplit}
-        refreshing={fillViewport || useDetailSplit ? undefined : refreshing}
-        onRefresh={fillViewport || useDetailSplit ? undefined : onRefresh}
+        fillsContainer={fillViewport}
+        scroll={!fillViewport}
+        scrollEnabled={!fillViewport}
+        refreshing={fillViewport ? undefined : refreshing}
+        onRefresh={fillViewport ? undefined : onRefresh}
         refreshAccent="primary"
-        constrainWidth={!useDetailSplit}
+        constrainWidth={!useSplit}
         contentContainerStyle={
-          useDetailSplit
+          useSplit
             ? { paddingHorizontal: 0, paddingBottom: 0, flex: 1, minHeight: 0 }
             : undefined
         }
@@ -774,8 +747,8 @@ export default function FillInsScreen() {
         <View
           style={[
             styles.content,
-            fillViewport || useDetailSplit ? styles.contentFill : null,
-            useDetailSplit ? styles.splitContent : null,
+            fillViewport ? styles.contentFill : null,
+            useSplit ? styles.splitContent : null,
           ]}
         >
           {loadError ? (
@@ -785,15 +758,16 @@ export default function FillInsScreen() {
             />
           ) : null}
 
-          <View style={useDetailSplit ? styles.chrome : undefined}>
+          <View style={useSplit ? styles.chrome : undefined}>
             <FillInAvailabilityStatusRow />
           </View>
 
-          {useDetailSplit ? (
+          {useSplit ? (
             <MasterDetailLayout
               roundedPanes
               flushTop
               equalPanes
+              expandMaster={browseExpanded}
               style={styles.splitBody}
               showDetail
               master={<View style={styles.masterPane}>{filtersAndList}</View>}
@@ -822,7 +796,7 @@ export default function FillInsScreen() {
               }
             />
           ) : (
-            <View style={fillViewport ? styles.panelFill : undefined}>{filtersAndList}</View>
+            filtersAndList
           )}
         </View>
       </Screen>
