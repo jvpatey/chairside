@@ -18,7 +18,9 @@ import {
   buildFillInSms,
   buildOutreachSms,
   formatShiftDetailsForSms,
+  formatSmsClinicLocation,
   formatTime12h,
+  resolveFillInClinicSmsDisplay,
   smsSegmentCount,
   toGsmSafeSms,
 } from '../_shared/sms.ts';
@@ -160,12 +162,42 @@ function formatShiftDateLabel(isoDate: string): string {
 }
 
 function formatClinicLocation(clinic: { city?: string | null; province?: string | null }): string {
-  const city = clinic.city?.trim();
-  const province = clinic.province?.trim();
-  if (city && province) return `${city}, ${province}`;
-  if (city) return city;
-  if (province) return province;
-  return '';
+  return formatSmsClinicLocation(clinic);
+}
+
+async function resolveClinicPostedFillInDisplay(
+  supabase: ReturnType<typeof createClient>,
+  record: Record<string, unknown>,
+): Promise<{ clinicName: string; locationLabel: string }> {
+  const clinicId = (record.clinic_id as string | null | undefined) ?? null;
+  const locationId =
+    typeof record.location_id === 'string' && record.location_id.trim()
+      ? record.location_id.trim()
+      : null;
+
+  const [clinicResult, locationResult] = await Promise.all([
+    clinicId
+      ? supabase
+          .from('clinic_profiles')
+          .select('clinic_name, city, province')
+          .eq('id', clinicId)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+    locationId
+      ? supabase
+          .from('clinic_locations')
+          .select('name, city, province')
+          .eq('id', locationId)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+
+  return resolveFillInClinicSmsDisplay({
+    clinicName: clinicResult.data?.clinic_name,
+    city: clinicResult.data?.city,
+    province: clinicResult.data?.province,
+    location: locationResult.data,
+  });
 }
 
 function getPublicWebBaseUrl(): string {
@@ -1650,14 +1682,10 @@ async function handleShiftPostLive(
       city: typeof record.display_city === 'string' ? record.display_city : null,
       province: typeof record.display_province === 'string' ? record.display_province : null,
     });
-  } else if (clinicId) {
-    const { data: clinic } = await supabase
-      .from('clinic_profiles')
-      .select('clinic_name, city, province')
-      .eq('id', clinicId)
-      .maybeSingle();
-    clinicName = clinic?.clinic_name?.trim() || 'A clinic';
-    locationLabel = formatClinicLocation(clinic ?? {});
+  } else {
+    const display = await resolveClinicPostedFillInDisplay(supabase, record);
+    clinicName = display.clinicName;
+    locationLabel = display.locationLabel;
   }
 
   const listingUrl = buildFillInListingUrl(shiftId);
@@ -2111,14 +2139,10 @@ async function handleSavedShiftPostUpdate(
       city: typeof record.display_city === 'string' ? record.display_city : null,
       province: typeof record.display_province === 'string' ? record.display_province : null,
     });
-  } else if (clinicId) {
-    const { data: clinic } = await supabase
-      .from('clinic_profiles')
-      .select('clinic_name, city, province')
-      .eq('id', clinicId)
-      .maybeSingle();
-    clinicName = clinic?.clinic_name?.trim() || 'A clinic';
-    locationLabel = formatClinicLocation(clinic ?? {});
+  } else {
+    const display = await resolveClinicPostedFillInDisplay(supabase, record);
+    clinicName = display.clinicName;
+    locationLabel = display.locationLabel;
   }
   const locationSuffix = locationLabel ? ` · ${locationLabel}` : '';
   const deepLink = 'chairside:///(tabs)/fillins';

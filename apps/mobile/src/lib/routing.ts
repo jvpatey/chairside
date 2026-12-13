@@ -47,6 +47,8 @@ export type WorkerClinicProfileRouteOptions = {
   shiftId?: string;
   applicationId?: string;
   applicationReturnTo?: WorkerApplicationReturnTarget;
+  /** Posted group site — public profile overlays this location, not the parent clinic. */
+  locationId?: string | null;
 };
 
 function buildPostingReturnParams(options?: WorkerClinicProfileRouteOptions) {
@@ -58,6 +60,14 @@ function buildPostingReturnParams(options?: WorkerClinicProfileRouteOptions) {
     ...(options.shiftId ? { shiftId: options.shiftId } : {}),
     ...(options.applicationId ? { applicationId: options.applicationId } : {}),
     ...(options.applicationReturnTo ? { applicationReturnTo: options.applicationReturnTo } : {}),
+  };
+}
+
+function buildClinicProfileRouteParams(options?: WorkerClinicProfileRouteOptions) {
+  const locationId = options?.locationId?.trim();
+  return {
+    ...buildPostingReturnParams(options),
+    ...(locationId ? { locationId } : {}),
   };
 }
 
@@ -489,7 +499,7 @@ export function getWorkerClinicProfileRoute(
 ): Href {
   return buildDynamicHref('/(tabs)/clinic/[clinicId]', {
     clinicId,
-    ...buildPostingReturnParams(options),
+    ...buildClinicProfileRouteParams(options),
   });
 }
 

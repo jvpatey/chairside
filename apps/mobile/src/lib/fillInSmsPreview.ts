@@ -16,6 +16,24 @@ export type FillInSmsPreviewInput = {
   compensation?: string | null;
 };
 
+/** Prefer the selected group site so the preview matches the live SMS and `/f/` listing. */
+export function resolveFillInSmsPreviewClinic(input: {
+  clinicName?: string | null;
+  city?: string | null;
+  province?: string | null;
+  location?: {
+    name?: string | null;
+    city?: string | null;
+    province?: string | null;
+  } | null;
+}): Pick<FillInSmsPreviewInput, 'clinicName' | 'city' | 'province'> {
+  return {
+    clinicName: input.location?.name?.trim() || input.clinicName?.trim() || null,
+    city: input.location?.city?.trim() || input.city?.trim() || null,
+    province: input.location?.province?.trim() || input.province?.trim() || null,
+  };
+}
+
 /** e.g. `8 AM`, `8:30 AM` — mirrors server `formatTime12h`. */
 export function formatSmsPreviewTime(time: string | null | undefined): string | null {
   if (!time) return null;

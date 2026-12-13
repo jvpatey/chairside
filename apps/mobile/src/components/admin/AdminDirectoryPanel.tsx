@@ -10,7 +10,12 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import type { AdminStatsClinicRow, AdminStatsProfessionalRow } from '@chairside/api';
+import type {
+  AdminStatsClinicLocation,
+  AdminStatsClinicRow,
+  AdminStatsFilledPlacement,
+  AdminStatsProfessionalRow,
+} from '@chairside/api';
 import { formatRoleTypesLabel } from '@chairside/config';
 
 import { Ionicons } from '@expo/vector-icons';
@@ -25,8 +30,10 @@ import {
   AdminDeleteAccountDialog,
   type AdminDeleteTarget,
 } from '@/components/admin/AdminDeleteAccountDialog';
+import { AdminFilledPlacementList } from '@/components/admin/AdminFilledPlacementList';
 import {
   formatAdminAccountType,
+  formatAdminClinicSiteLabel,
   formatAdminDateTime,
   formatAdminPeriodEnd,
 } from '@/components/admin/adminLabels';
@@ -49,6 +56,7 @@ type ProSortKey = 'name' | 'email' | 'smsOptIn' | 'signedUpAt' | 'lastSignInAt';
 type AdminDirectoryPanelProps = {
   clinics: AdminStatsClinicRow[];
   professionals: AdminStatsProfessionalRow[];
+  filledPlacements?: AdminStatsFilledPlacement[];
   onAccountDeleted?: (target: AdminDeleteTarget) => void;
 };
 
@@ -110,6 +118,7 @@ const PRO_SORT_OPTIONS: Array<{ key: ProSortKey; label: string }> = [
 export function AdminDirectoryPanel({
   clinics,
   professionals,
+  filledPlacements = [],
   onAccountDeleted,
 }: AdminDirectoryPanelProps) {
   const { colors, spacing } = useTheme();
@@ -121,6 +130,7 @@ export function AdminDirectoryPanel({
   const [clinicSortKey, setClinicSortKey] = useState<ClinicSortKey>('clinicName');
   const [proSortKey, setProSortKey] = useState<ProSortKey>('name');
   const [sortAsc, setSortAsc] = useState(true);
+  const [expandedClinicIds, setExpandedClinicIds] = useState<string[]>([]);
 
   const styles = useThemedStyles(({ colors, spacing, radii }) => ({
     card: {
@@ -250,10 +260,41 @@ export function AdminDirectoryPanel({
     },
     row: {
       flexDirection: 'row',
-      alignItems: 'center',
+      alignItems: 'flex-start',
       paddingHorizontal: spacing.lg,
       paddingVertical: 12,
       gap: spacing.sm,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.separator,
+    },
+    nameRow: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 6,
+    },
+    expandBtn: {
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginTop: 1,
+      ...webPointer(),
+    },
+    nestedRow: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      paddingHorizontal: spacing.lg,
+      paddingVertical: 10,
+      gap: spacing.sm,
+      backgroundColor: colors.fillSubtle,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.separator,
+    },
+    nestedCard: {
+      gap: spacing.sm,
+      paddingTop: spacing.sm,
+      marginTop: spacing.xs,
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: colors.separator,
     },
@@ -361,6 +402,59 @@ export function AdminDirectoryPanel({
     </View>
   );
 
+  const clinicHasSites = (clinic: AdminStatsClinicRow) => (clinic.locations ?? []).length > 0;
+
+  const placementsForClinic = (clinicId: string, locationId?: string | null) =>
+    filledPlacements.filter((item) => {
+      if (item.clinicId !== clinicId) return false;
+      if (locationId) return item.locationId === locationId;
+      return true;
+    });
+
+  const clinicCanExpand = (clinic: AdminStatsClinicRow) =>
+    clinicHasSites(clinic) || placementsForClinic(clinic.id).length > 0;
+
+  const isClinicExpanded = (clinic: AdminStatsClinicRow) =>
+    clinicCanExpand(clinic) && expandedClinicIds.includes(clinic.id);
+
+  const toggleClinicExpanded = (clinicId: string) => {
+    setExpandedClinicIds((current) =>
+      current.includes(clinicId)
+        ? current.filter((id) => id !== clinicId)
+        : [...current, clinicId],
+    );
+  };
+
+  const renderGroupToggle = (clinic: AdminStatsClinicRow) => {
+    if (!clinicCanExpand(clinic)) return null;
+    const expanded = isClinicExpanded(clinic);
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          expanded ? `Hide details for ${clinic.clinicName}` : `Show details for ${clinic.clinicName}`
+        }
+        onPress={() => toggleClinicExpanded(clinic.id)}
+        style={styles.expandBtn}>
+        <Ionicons
+          name={expanded ? 'chevron-down' : 'chevron-forward'}
+          size={16}
+          color={colors.labelTertiary}
+        />
+      </Pressable>
+    );
+  };
+
+  const renderLocationStats = (site: AdminStatsClinicLocation) => (
+    <>
+      <AdminCreditsUsedBadge spent={site.creditsSpent ?? 0} purchased={0} />
+      <AdminFreePostsBadge
+        used={site.freeFillInsUsed ?? 0}
+        allowance={site.freeAllowance ?? 0}
+      />
+    </>
+  );
+
   const renderDeleteLink = (target: AdminDeleteTarget) =>
     isPlatformAdminEmail(target.email) ? null : (
       <Pressable
@@ -381,6 +475,11 @@ export function AdminDirectoryPanel({
             c.clinicName.toLowerCase().includes(q) ||
             (c.email?.toLowerCase().includes(q) ?? false) ||
             c.accountType.toLowerCase().includes(q) ||
+            (c.locations ?? []).some(
+              (site) =>
+                site.name.toLowerCase().includes(q) ||
+                (site.city?.toLowerCase().includes(q) ?? false),
+            ) ||
             String(c.creditBalance).includes(q) ||
             String(c.creditsSpent).includes(q) ||
             String(c.creditsPurchased).includes(q),
@@ -610,13 +709,23 @@ export function AdminDirectoryPanel({
                 key={clinic.id}
                 style={[styles.cardRow, cardRowPad, index % 2 === 1 && styles.zebra]}>
                 <View style={styles.cardTop}>
-                  <Text style={styles.cellName} numberOfLines={2}>
-                    {clinic.clinicName}
-                  </Text>
-                  <Text style={styles.cellText} numberOfLines={1}>
-                    {clinic.email ?? '—'}
-                  </Text>
-                  <Text style={styles.cellText}>{formatAdminAccountType(clinic.accountType)}</Text>
+                  <View style={styles.nameRow}>
+                    {renderGroupToggle(clinic)}
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.cellName} numberOfLines={2}>
+                        {clinic.clinicName}
+                      </Text>
+                      <Text style={styles.cellText} numberOfLines={1}>
+                        {clinic.email ?? '—'}
+                      </Text>
+                      <Text style={styles.cellText}>
+                        {formatAdminAccountType(clinic.accountType)}
+                        {clinicHasSites(clinic)
+                          ? ` · ${clinic.locations.length} clinic${clinic.locations.length === 1 ? '' : 's'}`
+                          : ''}
+                      </Text>
+                    </View>
+                  </View>
                 </View>
                 <View style={styles.cardMetaRow}>
                   <AdminCreditBadge balance={clinic.creditBalance} />
@@ -635,6 +744,32 @@ export function AdminDirectoryPanel({
                   <Text style={[styles.metaLabel, { marginTop: 6 }]}>Last signed in</Text>
                   <Text style={styles.cellText}>{formatAdminDateTime(clinic.lastSignInAt)}</Text>
                 </View>
+                {isClinicExpanded(clinic) ? (
+                  <>
+                    {clinic.locations.map((site) => (
+                      <View key={site.id} style={styles.nestedCard}>
+                        <Text style={styles.cellName} numberOfLines={2}>
+                          {formatAdminClinicSiteLabel(site)}
+                        </Text>
+                        <View style={styles.cardMetaRow}>{renderLocationStats(site)}</View>
+                        <AdminFilledPlacementList
+                          items={placementsForClinic(clinic.id, site.id)}
+                          emptyLabel="No filled roles or fill-ins at this clinic"
+                        />
+                      </View>
+                    ))}
+                    <AdminFilledPlacementList
+                      items={
+                        clinicHasSites(clinic)
+                          ? placementsForClinic(clinic.id).filter((item) => !item.locationId)
+                          : placementsForClinic(clinic.id)
+                      }
+                      emptyLabel={
+                        clinicHasSites(clinic) ? '' : 'No filled roles or fill-ins yet'
+                      }
+                    />
+                  </>
+                ) : null}
                 {renderDeleteLink(toClinicDeleteTarget(clinic))}
               </View>
             ))
@@ -697,12 +832,20 @@ export function AdminDirectoryPanel({
                     index % 2 === 1,
                     <>
                       <View style={{ flex: 1.4, minWidth: 130, gap: 2 }}>
-                        <Text style={styles.cellName} numberOfLines={1}>
-                          {clinic.clinicName}
-                        </Text>
-                        <Text style={styles.cellText}>
-                          {formatAdminAccountType(clinic.accountType)}
-                        </Text>
+                        <View style={styles.nameRow}>
+                          {renderGroupToggle(clinic)}
+                          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                            <Text style={styles.cellName} numberOfLines={1}>
+                              {clinic.clinicName}
+                            </Text>
+                            <Text style={styles.cellText}>
+                              {formatAdminAccountType(clinic.accountType)}
+                              {clinicHasSites(clinic)
+                                ? ` · ${clinic.locations.length} clinic${clinic.locations.length === 1 ? '' : 's'}`
+                                : ''}
+                            </Text>
+                          </View>
+                        </View>
                       </View>
                       <View style={[styles.cell, { flex: 1.4, minWidth: 160 }]}>
                         <Text style={styles.cellText} numberOfLines={1}>
@@ -737,6 +880,61 @@ export function AdminDirectoryPanel({
                       {renderDeleteIcon(toClinicDeleteTarget(clinic))}
                     </>,
                   )}
+                  {isClinicExpanded(clinic) ? (
+                    <>
+                      {clinic.locations.map((site) => (
+                        <View key={site.id}>
+                          <View style={styles.nestedRow}>
+                            <View style={{ flex: 1.4, minWidth: 130, paddingLeft: 28 }}>
+                              <Text style={styles.cellName} numberOfLines={1}>
+                                {site.name}
+                              </Text>
+                              <Text style={styles.cellText} numberOfLines={1}>
+                                {[site.city, site.province].filter(Boolean).join(', ') ||
+                                  (site.isActive ? 'Clinic' : 'Inactive')}
+                                {site.isActive ? '' : ' · inactive'}
+                              </Text>
+                            </View>
+                            <View style={[styles.cell, { flex: 1.4, minWidth: 160 }]} />
+                            <View style={[styles.cell, { flex: 0.75, minWidth: 70 }]}>
+                              <Text style={styles.cellText}>—</Text>
+                            </View>
+                            <View style={[styles.cell, { flex: 1, minWidth: 100 }]}>
+                              <AdminCreditsUsedBadge
+                                spent={site.creditsSpent ?? 0}
+                                purchased={0}
+                              />
+                            </View>
+                            <View style={[styles.cell, { flex: 0.85, minWidth: 80 }]}>
+                              <AdminFreePostsBadge
+                                used={site.freeFillInsUsed ?? 0}
+                                allowance={site.freeAllowance ?? 0}
+                              />
+                            </View>
+                            <View style={[styles.cell, { flex: 1, minWidth: 100 }]} />
+                            <View style={[styles.cell, { flex: 1, minWidth: 100 }]} />
+                            <View style={styles.actionsCell} />
+                          </View>
+                          <View style={{ paddingLeft: 44, paddingRight: spacing.lg }}>
+                            <AdminFilledPlacementList
+                              items={placementsForClinic(clinic.id, site.id)}
+                              emptyLabel=""
+                            />
+                          </View>
+                        </View>
+                      ))}
+                      <View style={{ paddingLeft: clinicHasSites(clinic) ? 44 : 28, paddingRight: spacing.lg }}>
+                        <AdminFilledPlacementList
+                          items={
+                            clinicHasSites(clinic)
+                              ? placementsForClinic(clinic.id).filter((item) => !item.locationId)
+                              : placementsForClinic(clinic.id)
+                          }
+                          emptyLabel=""
+                        />
+                      </View>
+                    </>
+                  ) : null}
                 </View>
               ))
             )}

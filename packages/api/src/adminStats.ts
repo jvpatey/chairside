@@ -1,6 +1,20 @@
 import { getSupabaseClient } from './client';
 import { getErrorMessage, getFunctionsHttpStatus, resolveFunctionErrorMessage } from './errors';
 
+export type AdminStatsClinicLocation = {
+  id: string;
+  name: string;
+  city: string | null;
+  province: string | null;
+  isActive: boolean;
+  isPrimary: boolean;
+  /** Purchased credits spent on this site's fill-ins (net of refunds). */
+  creditsSpent: number;
+  /** Free fill-ins used at this site (net of refunds). */
+  freeFillInsUsed: number;
+  freeAllowance: number;
+};
+
 export type AdminStatsClinicRow = {
   id: string;
   clinicName: string;
@@ -17,6 +31,23 @@ export type AdminStatsClinicRow = {
   freeAllowance: number;
   signedUpAt: string | null;
   lastSignInAt: string | null;
+  /** Group sites (empty for individuals). */
+  locations: AdminStatsClinicLocation[];
+};
+
+export type AdminStatsFilledPlacement = {
+  id: string;
+  kind: 'fill_in' | 'role';
+  clinicId: string | null;
+  locationId: string | null;
+  clinicName: string;
+  locationName: string | null;
+  title: string;
+  /** Coverage date for fill-ins; null for roles. */
+  shiftDate: string | null;
+  /** When the posting was marked filled. */
+  filledAt: string;
+  isSourced: boolean;
 };
 
 export type AdminStatsProfessionalRow = {
@@ -59,6 +90,7 @@ export type AdminStatsPayload = {
   accountTypeMix: Array<{ accountType: string; count: number }>;
   clinics: AdminStatsClinicRow[];
   professionals: AdminStatsProfessionalRow[];
+  filledPlacements: AdminStatsFilledPlacement[];
 };
 
 export class AdminStatsForbiddenError extends Error {

@@ -360,6 +360,7 @@ export function FillInListingCard({
                         getWorkerClinicProfileRoute(shift.clinic_id!, {
                           returnTo: 'shift-detail',
                           shiftId: shift.id,
+                          locationId: shift.location_id,
                         }),
                       )
                     }

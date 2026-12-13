@@ -6,6 +6,15 @@ import {
 } from './screening';
 import type { JobPost, ShiftPost } from './posts';
 import type { ClinicSummary, LiveJobPost, LiveShiftPost } from './posts';
+import {
+  applyPublicClinicLocationOverlay,
+  type PublicClinicLocationOverlay,
+} from './publicClinicLocationOverlay';
+
+export {
+  applyPublicClinicLocationOverlay,
+  type PublicClinicLocationOverlay,
+} from './publicClinicLocationOverlay';
 
 export type PublicClinicProBadgePlan = 'pro' | 'group_pro';
 
@@ -122,31 +131,61 @@ export async function getPublicClinicProfile(
   return mapPublicClinicProfile(data, null);
 }
 
+async function getPublicClinicLocationOverlay(
+  clinicId: string,
+  locationId: string,
+): Promise<PublicClinicLocationOverlay | null> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase
+    .from('clinic_locations')
+    .select(
+      'id, organization_id, name, address_line1, address_line2, city, province, postal_code, latitude, longitude, specialty, software_used, logo_storage_path, team_size_range',
+    )
+    .eq('id', locationId)
+    .eq('organization_id', clinicId)
+    .maybeSingle();
+
+  if (error) throw error;
+  if (!data) return null;
+  return data as PublicClinicLocationOverlay;
+}
+
 export async function getPublicClinicPostings(
   clinicId: string,
+  options?: { locationId?: string | null },
 ): Promise<PublicClinicPostings | null> {
   const profile = await getPublicClinicProfile(clinicId);
   if (!profile) return null;
 
+  const locationId = options?.locationId?.trim() || null;
+  const location = locationId
+    ? await getPublicClinicLocationOverlay(clinicId, locationId)
+    : null;
+  const resolvedProfile = applyPublicClinicLocationOverlay(profile, location);
+
   const supabase = getSupabaseClient();
-  const clinic = toClinicSummary(profile);
+  const clinic = toClinicSummary(resolvedProfile);
   const today = new Date().toISOString().slice(0, 10);
 
-  const [jobsResult, shiftsResult] = await Promise.all([
-    supabase
-      .from('job_posts')
-      .select('*')
-      .eq('clinic_id', clinicId)
-      .eq('status', 'live')
-      .order('created_at', { ascending: false }),
-    supabase
-      .from('shift_posts')
-      .select('*')
-      .eq('clinic_id', clinicId)
-      .eq('status', 'live')
-      .gte('shift_date', today)
-      .order('shift_date', { ascending: true }),
-  ]);
+  let jobsQuery = supabase
+    .from('job_posts')
+    .select('*')
+    .eq('clinic_id', clinicId)
+    .eq('status', 'live')
+    .order('created_at', { ascending: false });
+  let shiftsQuery = supabase
+    .from('shift_posts')
+    .select('*')
+    .eq('clinic_id', clinicId)
+    .eq('status', 'live')
+    .gte('shift_date', today)
+    .order('shift_date', { ascending: true });
+  if (location) {
+    jobsQuery = jobsQuery.eq('location_id', location.id);
+    shiftsQuery = shiftsQuery.eq('location_id', location.id);
+  }
+
+  const [jobsResult, shiftsResult] = await Promise.all([jobsQuery, shiftsQuery]);
 
   if (jobsResult.error) throw jobsResult.error;
   if (shiftsResult.error) throw shiftsResult.error;
@@ -156,7 +195,7 @@ export async function getPublicClinicPostings(
   const jobs = await Promise.all(
     ((jobsResult.data ?? []) as JobPost[]).map(async (job) => {
       const screeningQuestions: ScreeningQuestion[] = job.screening_enabled
-        ? await getJobPostScreeningQuestions(job.id, { province: profile.province })
+        ? await getJobPostScreeningQuestions(job.id, { province: resolvedProfile.province })
         : [];
       return {
         ...job,
@@ -176,5 +215,5 @@ export async function getPublicClinicPostings(
       }) satisfies LiveShiftPost,
   );
 
-  return { profile, jobs, shifts };
+  return { profile: resolvedProfile, jobs, shifts };
 }

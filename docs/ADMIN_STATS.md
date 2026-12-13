@@ -26,7 +26,7 @@ Other accounts never see the entry points; the Edge Function returns 403.
 | Reach & mix | Pros by role, individual vs group clinics, SMS opt-in rate |
 | Directory | Per-clinic credit balance, purchased credits used, free usage; per-pro SMS on/off; delete |
 
-Payload comes from `admin-stats` (`packages/api/src/adminStats.ts`).
+Payload comes from `admin-stats` (`packages/api/src/adminStats.ts`). Test clinics (`jeffreyvpatey@outlook.com`, `sahand.seifi@gmail.com`, and clinic name `test`) are omitted from KPIs, directory, credits, and filled lists.
 
 ## Deploy
 

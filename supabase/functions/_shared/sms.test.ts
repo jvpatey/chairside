@@ -7,6 +7,7 @@ import {
   buildOutreachSms,
   formatSmsDate,
   formatSmsTimeRange,
+  resolveFillInClinicSmsDisplay,
   gsmLength,
   SMS_SEGMENT_LIMIT,
   SMS_TWO_SEGMENT_LIMIT,
@@ -380,6 +381,33 @@ Deno.test('fill-in decision SMS supports cancelled and removed with reason', () 
   );
   assert(gsmLength(removed) <= SMS_SEGMENT_LIMIT);
   assert(isGsmOnly(removed));
+});
+
+Deno.test('fill-in SMS clinic display prefers the group site over the parent clinic', () => {
+  assertEquals(
+    resolveFillInClinicSmsDisplay({
+      clinicName: 'East Hants Dental Centre',
+      city: 'Elmsdale',
+      province: 'NS',
+      location: {
+        name: 'Mic Mac Dental Centre',
+        city: 'Dartmouth',
+        province: 'NS',
+      },
+    }),
+    { clinicName: 'Mic Mac Dental Centre', locationLabel: 'Dartmouth, NS' },
+  );
+});
+
+Deno.test('fill-in SMS clinic display falls back to the parent clinic without a site', () => {
+  assertEquals(
+    resolveFillInClinicSmsDisplay({
+      clinicName: 'East Hants Dental Centre',
+      city: 'Elmsdale',
+      province: 'NS',
+    }),
+    { clinicName: 'East Hants Dental Centre', locationLabel: 'Elmsdale, NS' },
+  );
 });
 
 Deno.test('clinic fill-in cancelled SMS includes worker, schedule, reason, and reopened copy', () => {

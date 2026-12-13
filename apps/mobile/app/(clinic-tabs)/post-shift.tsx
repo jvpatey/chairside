@@ -27,7 +27,10 @@ import { FormErrorBanner } from '@/components/ui/FormErrorBanner';
 import { FormSectionHeader } from '@/components/ui/FormSectionHeader';
 import { SettingsToggleRow } from '@/components/ui/SettingsToggleRow';
 import { FillInSmsPreview } from '@/components/worker/FillInSmsPreview';
-import { buildFillInSmsPreviewBody } from '@/lib/fillInSmsPreview';
+import {
+  buildFillInSmsPreviewBody,
+  resolveFillInSmsPreviewClinic,
+} from '@/lib/fillInSmsPreview';
 import { useAuth } from '@/contexts/AuthContext';
 import { useClinicProfile } from '@/contexts/ClinicProfileContext';
 import { useClinicActingContext } from '@/hooks/useClinicActingContext';
@@ -408,12 +411,29 @@ export default function PostShiftScreen() {
   const costLine = chargesFillIn && fillInState ? getFillInCostLine(fillInState) : null;
 
   // Live mirror of the alert text professionals will receive, updated as the form changes.
-  const smsPreviewBody = useMemo(
+  const smsPreviewClinic = useMemo(
     () =>
-      buildFillInSmsPreviewBody({
+      resolveFillInSmsPreviewClinic({
         clinicName: clinicProfile?.clinic_name,
         city: clinicProfile?.city,
         province: clinicProfile?.province,
+        location:
+          accessibleLocations.find((location) => location.id === locationId) ?? null,
+      }),
+    [
+      accessibleLocations,
+      clinicProfile?.city,
+      clinicProfile?.clinic_name,
+      clinicProfile?.province,
+      locationId,
+    ],
+  );
+  const smsPreviewBody = useMemo(
+    () =>
+      buildFillInSmsPreviewBody({
+        clinicName: smsPreviewClinic.clinicName,
+        city: smsPreviewClinic.city,
+        province: smsPreviewClinic.province,
         shiftDate,
         startTime,
         endTime,
@@ -421,9 +441,9 @@ export default function PostShiftScreen() {
         compensation,
       }),
     [
-      clinicProfile?.clinic_name,
-      clinicProfile?.city,
-      clinicProfile?.province,
+      smsPreviewClinic.city,
+      smsPreviewClinic.clinicName,
+      smsPreviewClinic.province,
       shiftDate,
       startTime,
       endTime,

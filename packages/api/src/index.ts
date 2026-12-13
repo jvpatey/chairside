@@ -97,7 +97,9 @@ export {
   AdminStatsForbiddenError,
   adminDeleteAccount,
   fetchAdminStats,
+  type AdminStatsClinicLocation,
   type AdminStatsClinicRow,
+  type AdminStatsFilledPlacement,
   type AdminStatsProfessionalRow,
   type AdminStatsPayload,
 } from './adminStats';
@@ -263,8 +265,10 @@ export {
   type HiringInsightsMetrics,
 } from './hiringInsights';
 export {
+  applyPublicClinicLocationOverlay,
   getPublicClinicPostings,
   getPublicClinicProfile,
+  type PublicClinicLocationOverlay,
   type PublicClinicPostings,
   type PublicClinicProfile,
   type PublicClinicProBadgePlan,

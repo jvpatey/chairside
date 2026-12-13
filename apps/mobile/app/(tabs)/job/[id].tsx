@@ -204,8 +204,12 @@ export default function WorkerJobDetailScreen() {
                     getWorkerClinicProfileRoute(
                       job.clinic_id!,
                       returnContext?.returnTo === 'application-detail'
-                        ? returnContext
-                        : { returnTo: 'job-detail', jobId: job.id },
+                        ? { ...returnContext, locationId: job.location_id }
+                        : {
+                            returnTo: 'job-detail',
+                            jobId: job.id,
+                            locationId: job.location_id,
+                          },
                     ),
                   )
               : undefined

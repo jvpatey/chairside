@@ -97,6 +97,43 @@ function truncateName(name: string, max = SMS_CLINIC_NAME_MAX): string {
   return `${trimmed.slice(0, max - 3).trimEnd()}...`;
 }
 
+export function formatSmsClinicLocation(clinic: {
+  city?: string | null;
+  province?: string | null;
+}): string {
+  const city = clinic.city?.trim();
+  const province = clinic.province?.trim();
+  if (city && province) return `${city}, ${province}`;
+  if (city) return city;
+  if (province) return province;
+  return '';
+}
+
+/**
+ * Group fill-ins are posted against a site (`clinic_locations`). SMS copy must
+ * use that site name and city so it matches the `/f/` listing, not the parent group.
+ */
+export function resolveFillInClinicSmsDisplay(input: {
+  clinicName?: string | null;
+  city?: string | null;
+  province?: string | null;
+  location?: {
+    name?: string | null;
+    city?: string | null;
+    province?: string | null;
+  } | null;
+}): { clinicName: string; locationLabel: string } {
+  const clinicName =
+    input.location?.name?.trim() || input.clinicName?.trim() || 'A clinic';
+  return {
+    clinicName,
+    locationLabel: formatSmsClinicLocation({
+      city: input.location?.city?.trim() || input.city?.trim() || null,
+      province: input.location?.province?.trim() || input.province?.trim() || null,
+    }),
+  };
+}
+
 function formatReasonForSms(reason: string | null | undefined, max = 60): string | null {
   const cleaned = reason?.replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, '');
   if (!cleaned) return null;

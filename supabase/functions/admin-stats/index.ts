@@ -8,6 +8,16 @@ const corsHeaders = {
 /** Keep in sync with packages/config FILL_IN_PRICE_CAD / FILL_IN_FREE_POSTS_PER_CLINIC. */
 const CREDIT_PRICE_CAD = 4.99;
 const FREE_ALLOWANCE_FALLBACK = 5;
+/** Internal test clinic logins omitted from admin KPIs, directory, and filled lists. */
+const EXCLUDED_STAT_EMAILS = new Set([
+  'jeffreyvpatey@outlook.com',
+  'sahand.seifi@gmail.com',
+]);
+const EXCLUDED_STAT_CLINIC_NAMES = new Set(['test']);
+
+function isExcludedClinicName(name: string | null | undefined): boolean {
+  return EXCLUDED_STAT_CLINIC_NAMES.has(name?.trim().toLowerCase() ?? '');
+}
 
 function jsonResponse(body: Record<string, unknown>, status: number) {
   return new Response(JSON.stringify(body), {
@@ -43,8 +53,41 @@ type ClinicRow = {
   created_at: string | null;
 };
 
+type LocationRow = {
+  id: string;
+  organization_id: string;
+  name: string | null;
+  city: string | null;
+  province: string | null;
+  is_active: boolean | null;
+  is_primary: boolean | null;
+};
+
+type FilledShiftRow = {
+  id: string;
+  clinic_id: string | null;
+  location_id: string | null;
+  role_type: string | null;
+  shift_date: string | null;
+  is_sourced: boolean | null;
+  display_clinic_name: string | null;
+  updated_at: string;
+};
+
+type FilledJobRow = {
+  id: string;
+  clinic_id: string | null;
+  location_id: string | null;
+  title: string | null;
+  role_type: string | null;
+  is_sourced: boolean | null;
+  display_clinic_name: string | null;
+  updated_at: string;
+};
+
 type LedgerRow = {
   clinic_id: string;
+  location_id: string | null;
   reason: string;
   delta: number;
 };
@@ -126,13 +169,20 @@ async function countPosts(
   table: 'job_posts' | 'shift_posts',
   status: string,
   sourced: boolean,
+  excludeClinicIds: string[] = [],
 ): Promise<number> {
-  const { count, error } = await adminClient
+  let query = adminClient
     .from(table)
     .select('id', { count: 'exact', head: true })
     .eq('status', status)
     .eq('is_sourced', sourced)
     .is('clinic_account_deleted_at', null);
+  if (excludeClinicIds.length === 1) {
+    query = query.or(`clinic_id.is.null,clinic_id.neq.${excludeClinicIds[0]}`);
+  } else if (excludeClinicIds.length > 1) {
+    query = query.or(`clinic_id.is.null,clinic_id.not.in.(${excludeClinicIds.join(',')})`);
+  }
+  const { count, error } = await query;
   if (error) throw error;
   return count ?? 0;
 }
@@ -193,17 +243,12 @@ Deno.serve(async (req) => {
     const [
       workersResult,
       clinicsResult,
+      locationsResult,
       ledgerResult,
       allowanceResult,
       profilesResult,
-      liveClinicFillIns,
-      liveSourcedFillIns,
-      filledClinicFillIns,
-      filledSourcedFillIns,
-      openClinicRoles,
-      openSourcedRoles,
-      filledClinicRoles,
-      filledSourcedRoles,
+      filledShiftsResult,
+      filledJobsResult,
     ] = await Promise.all([
       adminClient
         .from('worker_profiles')
@@ -213,23 +258,38 @@ Deno.serve(async (req) => {
         .from('clinic_profiles')
         .select('id, clinic_name, account_type, created_at')
         .not('setup_completed_at', 'is', null),
-      adminClient.from('fill_in_credit_ledger').select('clinic_id, reason, delta'),
+      adminClient
+        .from('clinic_locations')
+        .select('id, organization_id, name, city, province, is_active, is_primary'),
+      adminClient.from('fill_in_credit_ledger').select('clinic_id, location_id, reason, delta'),
       adminClient.rpc('fill_in_free_allowance'),
       adminClient
         .from('profiles')
         .select('id, role, display_name, first_name, last_name, created_at'),
-      countPosts(adminClient, 'shift_posts', 'live', false),
-      countPosts(adminClient, 'shift_posts', 'live', true),
-      countPosts(adminClient, 'shift_posts', 'filled', false),
-      countPosts(adminClient, 'shift_posts', 'filled', true),
-      countPosts(adminClient, 'job_posts', 'live', false),
-      countPosts(adminClient, 'job_posts', 'live', true),
-      countPosts(adminClient, 'job_posts', 'filled', false),
-      countPosts(adminClient, 'job_posts', 'filled', true),
+      adminClient
+        .from('shift_posts')
+        .select(
+          'id, clinic_id, location_id, role_type, shift_date, is_sourced, display_clinic_name, updated_at',
+        )
+        .eq('status', 'filled')
+        .is('clinic_account_deleted_at', null),
+      adminClient
+        .from('job_posts')
+        .select(
+          'id, clinic_id, location_id, title, role_type, is_sourced, display_clinic_name, updated_at',
+        )
+        .eq('status', 'filled')
+        .is('clinic_account_deleted_at', null),
     ]);
 
     const queryError =
-      workersResult.error ?? clinicsResult.error ?? ledgerResult.error ?? profilesResult.error;
+      workersResult.error ??
+      clinicsResult.error ??
+      locationsResult.error ??
+      ledgerResult.error ??
+      profilesResult.error ??
+      filledShiftsResult.error ??
+      filledJobsResult.error;
 
     if (queryError) {
       return jsonResponse({ error: queryError.message }, 500);
@@ -242,6 +302,40 @@ Deno.serve(async (req) => {
 
     const workers = (workersResult.data ?? []) as WorkerRow[];
     const clinics = (clinicsResult.data ?? []) as ClinicRow[];
+    const locationRows = (locationsResult.data ?? []) as LocationRow[];
+    const locationsByOrg = new Map<
+      string,
+      Array<{
+        id: string;
+        name: string;
+        city: string | null;
+        province: string | null;
+        isActive: boolean;
+        isPrimary: boolean;
+      }>
+    >();
+    for (const location of locationRows) {
+      const orgId = location.organization_id;
+      if (!orgId) continue;
+      const list = locationsByOrg.get(orgId) ?? [];
+      list.push({
+        id: location.id,
+        name: location.name?.trim() || 'Unnamed clinic',
+        city: location.city?.trim() || null,
+        province: location.province?.trim() || null,
+        isActive: location.is_active !== false,
+        isPrimary: location.is_primary === true,
+      });
+      locationsByOrg.set(orgId, list);
+    }
+    for (const list of locationsByOrg.values()) {
+      list.sort(
+        (a, b) =>
+          Number(b.isPrimary) - Number(a.isPrimary) ||
+          Number(b.isActive) - Number(a.isActive) ||
+          a.name.localeCompare(b.name),
+      );
+    }
     const ledger = (ledgerResult.data ?? []) as LedgerRow[];
     const profiles = (profilesResult.data ?? []) as ProfileRow[];
     const profileById = new Map(profiles.map((profile) => [profile.id, profile] as const));
@@ -251,15 +345,55 @@ Deno.serve(async (req) => {
       ...workers.map((worker) => worker.id),
     ]);
 
+    const excludedClinicIds = new Set(
+      clinics
+        .filter((clinic) => {
+          const clinicEmail = authMeta.get(clinic.id)?.email?.trim().toLowerCase() ?? '';
+          return (
+            EXCLUDED_STAT_EMAILS.has(clinicEmail) || isExcludedClinicName(clinic.clinic_name)
+          );
+        })
+        .map((clinic) => clinic.id),
+    );
+    const statsClinics = clinics.filter((clinic) => !excludedClinicIds.has(clinic.id));
+    const excludedClinicIdList = [...excludedClinicIds];
+
+    const [
+      liveClinicFillIns,
+      liveSourcedFillIns,
+      filledClinicFillIns,
+      filledSourcedFillIns,
+      openClinicRoles,
+      openSourcedRoles,
+      filledClinicRoles,
+      filledSourcedRoles,
+    ] = await Promise.all([
+      countPosts(adminClient, 'shift_posts', 'live', false, excludedClinicIdList),
+      countPosts(adminClient, 'shift_posts', 'live', true, excludedClinicIdList),
+      countPosts(adminClient, 'shift_posts', 'filled', false, excludedClinicIdList),
+      countPosts(adminClient, 'shift_posts', 'filled', true, excludedClinicIdList),
+      countPosts(adminClient, 'job_posts', 'live', false, excludedClinicIdList),
+      countPosts(adminClient, 'job_posts', 'live', true, excludedClinicIdList),
+      countPosts(adminClient, 'job_posts', 'filled', false, excludedClinicIdList),
+      countPosts(adminClient, 'job_posts', 'filled', true, excludedClinicIdList),
+    ]);
+
     const creditBalanceByClinic = new Map<string, number>();
     const creditsPurchasedByClinic = new Map<string, number>();
     const creditsSpentByClinic = new Map<string, number>();
     const freeUsedByClinic = new Map<string, number>();
+    const creditsSpentByLocation = new Map<string, number>();
+    const freeUsedByLocation = new Map<string, number>();
+
+    const bump = (map: Map<string, number>, key: string, amount: number) => {
+      map.set(key, Math.max(0, (map.get(key) ?? 0) + amount));
+    };
     let creditsPurchased = 0;
     let creditsSpent = 0;
     let freeFillInsUsed = 0;
 
     for (const row of ledger) {
+      if (excludedClinicIds.has(row.clinic_id)) continue;
       const delta = Number(row.delta) || 0;
       creditBalanceByClinic.set(
         row.clinic_id,
@@ -274,28 +408,20 @@ Deno.serve(async (req) => {
         );
       } else if (row.reason === 'spend') {
         creditsSpent += 1;
-        creditsSpentByClinic.set(
-          row.clinic_id,
-          (creditsSpentByClinic.get(row.clinic_id) ?? 0) + 1,
-        );
+        bump(creditsSpentByClinic, row.clinic_id, 1);
+        if (row.location_id) bump(creditsSpentByLocation, row.location_id, 1);
       } else if (row.reason === 'refund') {
         creditsSpent = Math.max(0, creditsSpent - 1);
-        creditsSpentByClinic.set(
-          row.clinic_id,
-          Math.max(0, (creditsSpentByClinic.get(row.clinic_id) ?? 0) - 1),
-        );
+        bump(creditsSpentByClinic, row.clinic_id, -1);
+        if (row.location_id) bump(creditsSpentByLocation, row.location_id, -1);
       } else if (row.reason === 'free_post') {
         freeFillInsUsed += 1;
-        freeUsedByClinic.set(
-          row.clinic_id,
-          (freeUsedByClinic.get(row.clinic_id) ?? 0) + 1,
-        );
+        bump(freeUsedByClinic, row.clinic_id, 1);
+        if (row.location_id) bump(freeUsedByLocation, row.location_id, 1);
       } else if (row.reason === 'free_refund') {
         freeFillInsUsed = Math.max(0, freeFillInsUsed - 1);
-        freeUsedByClinic.set(
-          row.clinic_id,
-          Math.max(0, (freeUsedByClinic.get(row.clinic_id) ?? 0) - 1),
-        );
+        bump(freeUsedByClinic, row.clinic_id, -1);
+        if (row.location_id) bump(freeUsedByLocation, row.location_id, -1);
       }
     }
 
@@ -318,7 +444,7 @@ Deno.serve(async (req) => {
       .sort((a, b) => b.count - a.count || a.role.localeCompare(b.role));
 
     const accountTypeCounts = new Map<string, number>();
-    const clinicRows = clinics
+    const clinicRows = statsClinics
       .map((clinic) => {
         const accountType = clinic.account_type === 'group' ? 'group' : 'individual';
         accountTypeCounts.set(accountType, (accountTypeCounts.get(accountType) ?? 0) + 1);
@@ -335,6 +461,15 @@ Deno.serve(async (req) => {
           freeAllowance,
           signedUpAt: auth?.signedUpAt ?? clinic.created_at,
           lastSignInAt: auth?.lastSignInAt ?? null,
+          locations:
+            accountType === 'group'
+              ? (locationsByOrg.get(clinic.id) ?? []).map((location) => ({
+                  ...location,
+                  creditsSpent: creditsSpentByLocation.get(location.id) ?? 0,
+                  freeFillInsUsed: freeUsedByLocation.get(location.id) ?? 0,
+                  freeAllowance,
+                }))
+              : [],
         };
       })
       .sort((a, b) => a.clinicName.localeCompare(b.clinicName));
@@ -360,8 +495,66 @@ Deno.serve(async (req) => {
       })
       .sort((a, b) => a.name.localeCompare(b.name));
 
-    const signups7d = profiles.filter((p) => p.created_at >= sevenDaysAgo).length;
-    const signups30d = profiles.filter((p) => p.created_at >= thirtyDaysAgo).length;
+    const signups7d = profiles.filter(
+      (p) => p.created_at >= sevenDaysAgo && !excludedClinicIds.has(p.id),
+    ).length;
+    const signups30d = profiles.filter(
+      (p) => p.created_at >= thirtyDaysAgo && !excludedClinicIds.has(p.id),
+    ).length;
+
+    const clinicNameById = new Map(
+      statsClinics.map((clinic) => [clinic.id, clinic.clinic_name?.trim() || 'Unnamed clinic'] as const),
+    );
+    const locationNameById = new Map(
+      locationRows.map((location) => [location.id, location.name?.trim() || 'Unnamed clinic'] as const),
+    );
+
+    const filledShifts = ((filledShiftsResult.data ?? []) as FilledShiftRow[]).filter(
+      (row) => !row.clinic_id || !excludedClinicIds.has(row.clinic_id),
+    );
+    const filledJobs = ((filledJobsResult.data ?? []) as FilledJobRow[]).filter(
+      (row) => !row.clinic_id || !excludedClinicIds.has(row.clinic_id),
+    );
+
+    const filledPlacements = [
+      ...filledShifts.map((row) => ({
+        id: row.id,
+        kind: 'fill_in' as const,
+        clinicId: row.clinic_id,
+        locationId: row.location_id,
+        clinicName: row.is_sourced
+          ? row.display_clinic_name?.trim() || 'Sourced listing'
+          : (row.clinic_id ? clinicNameById.get(row.clinic_id) : null) || 'Unknown clinic',
+        locationName: row.location_id ? locationNameById.get(row.location_id) ?? null : null,
+        title: row.role_type?.trim() || 'Fill-in',
+        shiftDate: row.shift_date,
+        filledAt: row.updated_at,
+        isSourced: row.is_sourced === true,
+      })),
+      ...filledJobs.map((row) => ({
+        id: row.id,
+        kind: 'role' as const,
+        clinicId: row.clinic_id,
+        locationId: row.location_id,
+        clinicName: row.is_sourced
+          ? row.display_clinic_name?.trim() || 'Sourced listing'
+          : (row.clinic_id ? clinicNameById.get(row.clinic_id) : null) || 'Unknown clinic',
+        locationName: row.location_id ? locationNameById.get(row.location_id) ?? null : null,
+        title: row.title?.trim() || row.role_type?.trim() || 'Role',
+        shiftDate: null,
+        filledAt: row.updated_at,
+        isSourced: row.is_sourced === true,
+      })),
+    ]
+      .filter(
+        (item) =>
+          !isExcludedClinicName(item.clinicName) && !isExcludedClinicName(item.locationName),
+      )
+      .sort((a, b) => {
+        const left = a.filledAt ? new Date(a.filledAt).getTime() : 0;
+        const right = b.filledAt ? new Date(b.filledAt).getTime() : 0;
+        return right - left;
+      });
 
     return jsonResponse(
       {
@@ -373,7 +566,7 @@ Deno.serve(async (req) => {
         },
         kpis: {
           professionals: workers.length,
-          clinics: clinics.length,
+          clinics: statsClinics.length,
           signups7d,
           signups30d,
           liveClinicFillIns,
@@ -394,6 +587,7 @@ Deno.serve(async (req) => {
         accountTypeMix,
         clinics: clinicRows,
         professionals: professionalRows,
+        filledPlacements,
       },
       200,
     );
