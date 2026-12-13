@@ -26,6 +26,7 @@ export default function WorkerClinicProfileScreen() {
   const {
     clinicId: clinicIdParam,
     id,
+    locationId: locationIdParam,
     returnTo,
     conversationId,
     jobId,
@@ -35,6 +36,7 @@ export default function WorkerClinicProfileScreen() {
   } = useLocalSearchParams<{
     clinicId?: string;
     id?: string;
+    locationId?: string;
     returnTo?: string;
     conversationId?: string;
     jobId?: string;
@@ -43,6 +45,7 @@ export default function WorkerClinicProfileScreen() {
     applicationReturnTo?: string;
   }>();
   const clinicId = firstParam(clinicIdParam) || firstParam(id);
+  const locationId = firstParam(locationIdParam) || null;
   const returnContext = useMemo(
     () =>
       parseWorkerClinicProfileReturnParams({
@@ -77,7 +80,7 @@ export default function WorkerClinicProfileScreen() {
 
     setIsLoading(true);
     try {
-      const next = await getPublicClinicPostings(clinicId);
+      const next = await getPublicClinicPostings(clinicId, { locationId });
       if (!next) {
         Alert.alert('Clinic not found', 'This clinic profile may no longer be available.');
         goBack();
@@ -93,7 +96,7 @@ export default function WorkerClinicProfileScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [clinicId, goBack]);
+  }, [clinicId, goBack, locationId]);
 
   useRefreshOnFocus(load);
 

@@ -16,6 +16,18 @@ describe('clinic profile routes', () => {
       getWorkerClinicProfileRoute('clinic-1', { returnTo: 'job-detail', jobId: 'job-1' }),
     ).toBe('/(tabs)/clinic/clinic-1?returnTo=job-detail&jobId=job-1');
   });
+
+  it('includes the posted group site on the clinic profile route', () => {
+    expect(
+      getWorkerClinicProfileRoute('clinic-1', {
+        returnTo: 'shift-detail',
+        shiftId: 'shift-1',
+        locationId: 'loc-1',
+      }),
+    ).toBe(
+      '/(tabs)/clinic/clinic-1?returnTo=shift-detail&shiftId=shift-1&locationId=loc-1',
+    );
+  });
 });
 
 describe('getClinicApplicationRoute', () => {

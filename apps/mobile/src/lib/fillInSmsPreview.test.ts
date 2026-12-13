@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildFillInSmsPreviewBody, formatSmsPreviewTimeRange } from './fillInSmsPreview';
+import {
+  buildFillInSmsPreviewBody,
+  formatSmsPreviewTimeRange,
+  resolveFillInSmsPreviewClinic,
+} from './fillInSmsPreview';
 
 describe('formatSmsPreviewTimeRange', () => {
   it('formats whole hours without minutes', () => {
@@ -50,5 +54,41 @@ describe('buildFillInSmsPreviewBody', () => {
     expect(buildFillInSmsPreviewBody({})).toBe(
       'Chairside: New fill-in at Your clinic for schedule TBD. Reply YES 4821 to request. Details: chairsidedental.app/f/… Reply STOP to opt out.',
     );
+  });
+});
+
+describe('resolveFillInSmsPreviewClinic', () => {
+  it('uses the selected group site instead of the parent clinic', () => {
+    expect(
+      resolveFillInSmsPreviewClinic({
+        clinicName: 'East Hants Dental Centre',
+        city: 'Elmsdale',
+        province: 'NS',
+        location: {
+          name: 'Mic Mac Dental Centre',
+          city: 'Dartmouth',
+          province: 'NS',
+        },
+      }),
+    ).toEqual({
+      clinicName: 'Mic Mac Dental Centre',
+      city: 'Dartmouth',
+      province: 'NS',
+    });
+  });
+
+  it('falls back to the parent clinic when no site is selected', () => {
+    expect(
+      resolveFillInSmsPreviewClinic({
+        clinicName: 'East Hants Dental Centre',
+        city: 'Elmsdale',
+        province: 'NS',
+        location: null,
+      }),
+    ).toEqual({
+      clinicName: 'East Hants Dental Centre',
+      city: 'Elmsdale',
+      province: 'NS',
+    });
   });
 });

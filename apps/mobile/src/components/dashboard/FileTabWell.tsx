@@ -284,6 +284,12 @@ export function FileTabWell<T extends string = string>({
     },
     inlinePanelScrollContent: {
       flexGrow: 1,
+      ...(isWeb
+        ? {
+            // Keep list cards off the overlay scrollbar.
+            paddingRight: spacing.md,
+          }
+        : null),
     },
     tabHovered: webListRowHoverStyles(colors),
     tabPressed: {

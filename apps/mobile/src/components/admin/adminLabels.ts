@@ -46,6 +46,18 @@ export function formatAdminAccountType(accountType: string): string {
   return accountType === 'group' ? 'Group' : 'Individual';
 }
 
+export function formatAdminClinicSiteLabel(site: {
+  name: string;
+  city: string | null;
+  province: string | null;
+  isActive: boolean;
+}): string {
+  const place = [site.city?.trim(), site.province?.trim()].filter(Boolean).join(', ');
+  const name = site.name.trim() || 'Unnamed clinic';
+  const base = place ? `${name} · ${place}` : name;
+  return site.isActive ? base : `${base} (inactive)`;
+}
+
 export function getPlanAccent(plan: string, colors: Colors): { bg: string; fg: string; bar: string } {
   switch (plan) {
     case 'starter':

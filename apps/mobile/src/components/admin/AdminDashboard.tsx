@@ -20,6 +20,7 @@ import { AdminCollapsibleSection } from '@/components/admin/AdminCollapsibleSect
 import type { AdminDeleteTarget } from '@/components/admin/AdminDeleteAccountDialog';
 import { AdminDeniedState } from '@/components/admin/AdminDeniedState';
 import { AdminDirectoryPanel } from '@/components/admin/AdminDirectoryPanel';
+import { AdminFilledPlacementList } from '@/components/admin/AdminFilledPlacementList';
 import { AdminDistributionBars } from '@/components/admin/AdminDistributionBars';
 import { AdminKpiCard } from '@/components/admin/AdminKpiCard';
 import { AdminLoadingSkeleton } from '@/components/admin/AdminLoadingSkeleton';
@@ -442,6 +443,14 @@ export function AdminDashboard() {
             </AdminCollapsibleSection>
           </FadeInSection>
 
+          <FadeInSection delayMs={100}>
+            <AdminCollapsibleSection
+              title="Filled"
+              subtitle="Confirmed fill-ins and hired roles, with clinic and date">
+              <AdminFilledPlacementList items={data.filledPlacements ?? []} />
+            </AdminCollapsibleSection>
+          </FadeInSection>
+
           <FadeInSection delayMs={110}>
             <AdminCollapsibleSection
               title="Fill-in credits"
@@ -507,6 +516,7 @@ export function AdminDashboard() {
               <AdminDirectoryPanel
                 clinics={data.clinics}
                 professionals={data.professionals}
+                filledPlacements={data.filledPlacements ?? []}
                 onAccountDeleted={handleAccountDeleted}
               />
             </AdminCollapsibleSection>
