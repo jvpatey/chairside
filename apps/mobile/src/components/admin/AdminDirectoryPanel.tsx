@@ -30,6 +30,10 @@ import {
   AdminDeleteAccountDialog,
   type AdminDeleteTarget,
 } from '@/components/admin/AdminDeleteAccountDialog';
+import {
+  AdminFillInCreditsDialog,
+  type AdminFillInCreditsTarget,
+} from '@/components/admin/AdminFillInCreditsDialog';
 import { AdminFilledPlacementList } from '@/components/admin/AdminFilledPlacementList';
 import {
   formatAdminAccountType,
@@ -58,6 +62,7 @@ type AdminDirectoryPanelProps = {
   professionals: AdminStatsProfessionalRow[];
   filledPlacements?: AdminStatsFilledPlacement[];
   onAccountDeleted?: (target: AdminDeleteTarget) => void;
+  onFillInCreditsAdjusted?: () => void;
 };
 
 function DirectoryTableRow({
@@ -74,7 +79,7 @@ function DirectoryTableRow({
   return <View style={[rowStyle, zebra && zebraStyle]}>{children}</View>;
 }
 
-const ACTIONS_COLUMN_WIDTH = 40;
+const ACTIONS_COLUMN_WIDTH = 76;
 
 function toClinicDeleteTarget(clinic: AdminStatsClinicRow): AdminDeleteTarget {
   return {
@@ -84,6 +89,42 @@ function toClinicDeleteTarget(clinic: AdminStatsClinicRow): AdminDeleteTarget {
     email: clinic.email,
     detail: formatAdminAccountType(clinic.accountType),
     creditBalance: clinic.creditBalance,
+  };
+}
+
+function toClinicCreditsTarget(clinic: AdminStatsClinicRow): AdminFillInCreditsTarget {
+  const isGroupWithSites =
+    clinic.accountType === 'group' && (clinic.locations?.length ?? 0) > 0;
+  return {
+    clinicId: clinic.id,
+    locationId: null,
+    name: clinic.clinicName,
+    detail: [
+      clinic.email,
+      formatAdminAccountType(clinic.accountType),
+      isGroupWithSites ? 'Restore free on a clinic site' : null,
+    ]
+      .filter(Boolean)
+      .join(' · '),
+    // Group free allowance is per site — restore from the site row, not the parent.
+    freeUsed: isGroupWithSites ? 0 : clinic.freeFillInsUsed,
+    creditBalance: clinic.creditBalance,
+    allowGrantCredits: true,
+  };
+}
+
+function toSiteCreditsTarget(
+  clinic: AdminStatsClinicRow,
+  site: AdminStatsClinicLocation,
+): AdminFillInCreditsTarget {
+  return {
+    clinicId: clinic.id,
+    locationId: site.id,
+    name: site.name,
+    detail: formatAdminClinicSiteLabel(site),
+    freeUsed: site.freeFillInsUsed ?? 0,
+    creditBalance: clinic.creditBalance,
+    allowGrantCredits: false,
   };
 }
 
@@ -120,11 +161,13 @@ export function AdminDirectoryPanel({
   professionals,
   filledPlacements = [],
   onAccountDeleted,
+  onFillInCreditsAdjusted,
 }: AdminDirectoryPanelProps) {
   const { colors, spacing } = useTheme();
   const { isTablet } = useResponsiveLayout();
   const useCards = !isTablet;
   const [deleteTarget, setDeleteTarget] = useState<AdminDeleteTarget | null>(null);
+  const [creditsTarget, setCreditsTarget] = useState<AdminFillInCreditsTarget | null>(null);
   const [tab, setTab] = useState<DirectoryTab>('clinics');
   const [query, setQuery] = useState('');
   const [clinicSortKey, setClinicSortKey] = useState<ClinicSortKey>('clinicName');
@@ -352,7 +395,13 @@ export function AdminDirectoryPanel({
       width: ACTIONS_COLUMN_WIDTH,
       alignItems: 'flex-end',
     },
-    deleteIconBtn: {
+    actionsRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+      gap: 2,
+    },
+    actionIconBtn: {
       width: 32,
       height: 32,
       borderRadius: 16,
@@ -360,8 +409,30 @@ export function AdminDirectoryPanel({
       justifyContent: 'center',
       ...webPointer(),
     },
+    creditIconBtnHovered: {
+      backgroundColor: colors.primarySubtle,
+    },
     deleteIconBtnHovered: {
       backgroundColor: `${colors.destructive}14`,
+    },
+    cardActions: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      gap: spacing.md,
+    },
+    creditLink: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-start',
+      gap: 6,
+      paddingVertical: 4,
+      ...webPointer(),
+    },
+    creditLinkText: {
+      fontFamily: fontSemibold,
+      fontSize: 13,
+      color: colors.primary,
     },
     deleteLink: {
       flexDirection: 'row',
@@ -385,6 +456,46 @@ export function AdminDirectoryPanel({
     </DirectoryTableRow>
   );
 
+  const renderCreditsIcon = (target: AdminFillInCreditsTarget) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Adjust credits for ${target.name}`}
+      onPress={() => setCreditsTarget(target)}
+      style={({ hovered, pressed }) => [
+        styles.actionIconBtn,
+        webHover(hovered, pressed, styles.creditIconBtnHovered),
+      ]}>
+      <Ionicons name="ticket-outline" size={16} color={colors.primary} />
+    </Pressable>
+  );
+
+  const renderClinicActionsIcon = (clinic: AdminStatsClinicRow) => {
+    const deleteTargetRow = toClinicDeleteTarget(clinic);
+    return (
+      <View style={[styles.actionsCell, styles.actionsRow]}>
+        {renderCreditsIcon(toClinicCreditsTarget(clinic))}
+        {isPlatformAdminEmail(deleteTargetRow.email) ? null : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Delete ${deleteTargetRow.name}`}
+            onPress={() => setDeleteTarget(deleteTargetRow)}
+            style={({ hovered, pressed }) => [
+              styles.actionIconBtn,
+              webHover(hovered, pressed, styles.deleteIconBtnHovered),
+            ]}>
+            <Ionicons name="trash-outline" size={16} color={colors.destructive} />
+          </Pressable>
+        )}
+      </View>
+    );
+  };
+
+  const renderSiteActionsIcon = (clinic: AdminStatsClinicRow, site: AdminStatsClinicLocation) => (
+    <View style={[styles.actionsCell, styles.actionsRow]}>
+      {renderCreditsIcon(toSiteCreditsTarget(clinic, site))}
+    </View>
+  );
+
   const renderDeleteIcon = (target: AdminDeleteTarget) => (
     <View style={styles.actionsCell}>
       {isPlatformAdminEmail(target.email) ? null : (
@@ -393,12 +504,32 @@ export function AdminDirectoryPanel({
           accessibilityLabel={`Delete ${target.name}`}
           onPress={() => setDeleteTarget(target)}
           style={({ hovered, pressed }) => [
-            styles.deleteIconBtn,
+            styles.actionIconBtn,
             webHover(hovered, pressed, styles.deleteIconBtnHovered),
           ]}>
           <Ionicons name="trash-outline" size={16} color={colors.destructive} />
         </Pressable>
       )}
+    </View>
+  );
+
+  const renderCreditsLink = (target: AdminFillInCreditsTarget) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Adjust credits for ${target.name}`}
+      onPress={() => setCreditsTarget(target)}
+      style={styles.creditLink}>
+      <Ionicons name="ticket-outline" size={14} color={colors.primary} />
+      <Text style={styles.creditLinkText}>
+        {target.allowGrantCredits ? 'Credits' : 'Restore free'}
+      </Text>
+    </Pressable>
+  );
+
+  const renderClinicCardActions = (clinic: AdminStatsClinicRow) => (
+    <View style={styles.cardActions}>
+      {renderCreditsLink(toClinicCreditsTarget(clinic))}
+      {renderDeleteLink(toClinicDeleteTarget(clinic))}
     </View>
   );
 
@@ -752,6 +883,7 @@ export function AdminDirectoryPanel({
                           {formatAdminClinicSiteLabel(site)}
                         </Text>
                         <View style={styles.cardMetaRow}>{renderLocationStats(site)}</View>
+                        {renderCreditsLink(toSiteCreditsTarget(clinic, site))}
                         <AdminFilledPlacementList
                           items={placementsForClinic(clinic.id, site.id)}
                           emptyLabel="No filled roles or fill-ins at this clinic"
@@ -770,7 +902,7 @@ export function AdminDirectoryPanel({
                     />
                   </>
                 ) : null}
-                {renderDeleteLink(toClinicDeleteTarget(clinic))}
+                {renderClinicCardActions(clinic)}
               </View>
             ))
           )
@@ -877,7 +1009,7 @@ export function AdminDirectoryPanel({
                           {formatAdminDateTime(clinic.lastSignInAt)}
                         </Text>
                       </View>
-                      {renderDeleteIcon(toClinicDeleteTarget(clinic))}
+                      {renderClinicActionsIcon(clinic)}
                     </>,
                   )}
                   {isClinicExpanded(clinic) ? (
@@ -913,7 +1045,7 @@ export function AdminDirectoryPanel({
                             </View>
                             <View style={[styles.cell, { flex: 1, minWidth: 100 }]} />
                             <View style={[styles.cell, { flex: 1, minWidth: 100 }]} />
-                            <View style={styles.actionsCell} />
+                            {renderSiteActionsIcon(clinic, site)}
                           </View>
                           <View style={{ paddingLeft: 44, paddingRight: spacing.lg }}>
                             <AdminFilledPlacementList
@@ -1062,6 +1194,14 @@ export function AdminDirectoryPanel({
         onDeleted={(target) => {
           setDeleteTarget(null);
           onAccountDeleted?.(target);
+        }}
+      />
+      <AdminFillInCreditsDialog
+        target={creditsTarget}
+        onClose={() => setCreditsTarget(null)}
+        onAdjusted={() => {
+          setCreditsTarget(null);
+          onFillInCreditsAdjusted?.();
         }}
       />
     </View>
