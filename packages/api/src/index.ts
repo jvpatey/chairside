@@ -95,8 +95,11 @@ export {
 export {
   ADMIN_DELETE_NO_EMAIL_CONFIRMATION,
   AdminStatsForbiddenError,
+  adminAdjustFillInCredits,
   adminDeleteAccount,
   fetchAdminStats,
+  type AdminAdjustFillInCreditsResult,
+  type AdminFillInCreditAction,
   type AdminStatsClinicLocation,
   type AdminStatsClinicRow,
   type AdminStatsFilledPlacement,

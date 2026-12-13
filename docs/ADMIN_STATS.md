@@ -24,9 +24,9 @@ Other accounts never see the entry points; the Edge Function returns 403.
 | Permanent roles | Open / filled roles, same clinic vs sourced split |
 | Fill-in credits | Purchased, outstanding balance, spent, free fill-ins used |
 | Reach & mix | Pros by role, individual vs group clinics, SMS opt-in rate |
-| Directory | Per-clinic credit balance, purchased credits used, free usage; per-pro SMS on/off; delete |
+| Directory | Per-clinic credit balance, purchased credits used, free usage; restore free / grant credits; per-pro SMS on/off; delete |
 
-Payload comes from `admin-stats` (`packages/api/src/adminStats.ts`). Test clinics (`jeffreyvpatey@outlook.com`, `sahand.seifi@gmail.com`, and clinic name `test`) are omitted from KPIs, directory, credits, and filled lists.
+Payload comes from `admin-stats` (`packages/api/src/adminStats.ts`). Test emails (`jeffreyvpatey@outlook.com`, `sahand.seifi@gmail.com`) are omitted from Overview KPIs, credit aggregates, filled lists, and signup counts, but **still listed in the Clinics directory** so you can test restore/grant. Clinic name `test` is omitted from KPIs and the directory.
 
 ## Deploy
 
@@ -41,6 +41,7 @@ Payload comes from `admin-stats` (`packages/api/src/adminStats.ts`). Test clinic
    ```bash
    supabase functions deploy admin-stats --use-api
    supabase functions deploy admin-delete-account --use-api
+   supabase functions deploy admin-fill-in-credits --use-api
    supabase functions deploy admin-sourced-listings --use-api
    ```
 
@@ -52,6 +53,12 @@ Payload comes from `admin-stats` (`packages/api/src/adminStats.ts`). Test clinic
 - Data is loaded via `admin-stats` using the service role after JWT + email allowlist checks.
 - Sourced listing CRUD uses `admin-sourced-listings` (JWT + `ADMIN_EMAILS` + service role). Workers still see live sourced posts in app feeds; contact is phone / email / URL only (no in-app apply).
 - Do not put the allowlist in `EXPO_PUBLIC_*` env vars.
+
+## Adjusting fill-in credits
+
+- Clinic directory rows have a credits action (ticket icon / “Credits” on mobile). Group sites expose **Restore free** only (free allowance is per site); paid credits are granted on the parent clinic row.
+- Dialog actions: **Restore free** (writes `free_refund` ledger rows, capped at free used) or **Add credits** (`grant_fill_in_credits` purchase rows).
+- Server: `admin-fill-in-credits` (JWT + `ADMIN_EMAILS`). Client: `adminAdjustFillInCredits` in `packages/api/src/adminStats.ts`.
 
 ## Deleting accounts
 

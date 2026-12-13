@@ -8,11 +8,15 @@ const corsHeaders = {
 /** Keep in sync with packages/config FILL_IN_PRICE_CAD / FILL_IN_FREE_POSTS_PER_CLINIC. */
 const CREDIT_PRICE_CAD = 4.99;
 const FREE_ALLOWANCE_FALLBACK = 5;
-/** Internal test clinic logins omitted from admin KPIs, directory, and filled lists. */
+/**
+ * Internal test clinic logins omitted from admin KPIs, credit aggregates, filled lists,
+ * and signup counts. They still appear in the Clinics directory so credits can be tested.
+ */
 const EXCLUDED_STAT_EMAILS = new Set([
   'jeffreyvpatey@outlook.com',
   'sahand.seifi@gmail.com',
 ]);
+/** Clinic name `test` is omitted from KPIs and the directory entirely. */
 const EXCLUDED_STAT_CLINIC_NAMES = new Set(['test']);
 
 function isExcludedClinicName(name: string | null | undefined): boolean {
@@ -393,40 +397,42 @@ Deno.serve(async (req) => {
     let freeFillInsUsed = 0;
 
     for (const row of ledger) {
-      if (excludedClinicIds.has(row.clinic_id)) continue;
+      const excludedFromKpis = excludedClinicIds.has(row.clinic_id);
       const delta = Number(row.delta) || 0;
+      // Per-clinic maps include test emails so the directory can show real balances.
       creditBalanceByClinic.set(
         row.clinic_id,
         (creditBalanceByClinic.get(row.clinic_id) ?? 0) + delta,
       );
 
       if (row.reason === 'purchase' && delta > 0) {
-        creditsPurchased += delta;
+        if (!excludedFromKpis) creditsPurchased += delta;
         creditsPurchasedByClinic.set(
           row.clinic_id,
           (creditsPurchasedByClinic.get(row.clinic_id) ?? 0) + delta,
         );
       } else if (row.reason === 'spend') {
-        creditsSpent += 1;
+        if (!excludedFromKpis) creditsSpent += 1;
         bump(creditsSpentByClinic, row.clinic_id, 1);
         if (row.location_id) bump(creditsSpentByLocation, row.location_id, 1);
       } else if (row.reason === 'refund') {
-        creditsSpent = Math.max(0, creditsSpent - 1);
+        if (!excludedFromKpis) creditsSpent = Math.max(0, creditsSpent - 1);
         bump(creditsSpentByClinic, row.clinic_id, -1);
         if (row.location_id) bump(creditsSpentByLocation, row.location_id, -1);
       } else if (row.reason === 'free_post') {
-        freeFillInsUsed += 1;
+        if (!excludedFromKpis) freeFillInsUsed += 1;
         bump(freeUsedByClinic, row.clinic_id, 1);
         if (row.location_id) bump(freeUsedByLocation, row.location_id, 1);
       } else if (row.reason === 'free_refund') {
-        freeFillInsUsed = Math.max(0, freeFillInsUsed - 1);
+        if (!excludedFromKpis) freeFillInsUsed = Math.max(0, freeFillInsUsed - 1);
         bump(freeUsedByClinic, row.clinic_id, -1);
         if (row.location_id) bump(freeUsedByLocation, row.location_id, -1);
       }
     }
 
     let creditsOutstanding = 0;
-    for (const balance of creditBalanceByClinic.values()) {
+    for (const clinic of statsClinics) {
+      const balance = creditBalanceByClinic.get(clinic.id) ?? 0;
       if (balance > 0) creditsOutstanding += balance;
     }
 
@@ -444,10 +450,18 @@ Deno.serve(async (req) => {
       .sort((a, b) => b.count - a.count || a.role.localeCompare(b.role));
 
     const accountTypeCounts = new Map<string, number>();
-    const clinicRows = statsClinics
+    for (const clinic of statsClinics) {
+      const accountType = clinic.account_type === 'group' ? 'group' : 'individual';
+      accountTypeCounts.set(accountType, (accountTypeCounts.get(accountType) ?? 0) + 1);
+    }
+
+    // Directory includes email-excluded test clinics; name `test` stays hidden.
+    const directoryClinics = clinics.filter(
+      (clinic) => !isExcludedClinicName(clinic.clinic_name),
+    );
+    const clinicRows = directoryClinics
       .map((clinic) => {
         const accountType = clinic.account_type === 'group' ? 'group' : 'individual';
-        accountTypeCounts.set(accountType, (accountTypeCounts.get(accountType) ?? 0) + 1);
         const auth = authMeta.get(clinic.id);
         return {
           id: clinic.id,

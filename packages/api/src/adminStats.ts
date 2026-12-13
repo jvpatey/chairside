@@ -162,3 +162,54 @@ export async function adminDeleteAccount(params: {
     throw new Error(String(data.error));
   }
 }
+
+export type AdminFillInCreditAction = 'restore_free' | 'grant_credits';
+
+export type AdminAdjustFillInCreditsResult = {
+  success: true;
+  action: AdminFillInCreditAction;
+  quantity: number;
+  clinicId: string;
+  locationId?: string | null;
+  requested?: number;
+  freeUsedBefore?: number;
+};
+
+/**
+ * Platform admin only. Restore free fill-in slots (capped at used) or grant paid credits.
+ */
+export async function adminAdjustFillInCredits(params: {
+  clinicId: string;
+  locationId?: string | null;
+  action: AdminFillInCreditAction;
+  quantity: number;
+}): Promise<AdminAdjustFillInCreditsResult> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.functions.invoke('admin-fill-in-credits', {
+    body: {
+      clinicId: params.clinicId,
+      locationId: params.locationId ?? undefined,
+      action: params.action,
+      quantity: params.quantity,
+    },
+  });
+
+  if (getFunctionsHttpStatus(error) === 403) {
+    throw new AdminStatsForbiddenError(
+      (await resolveFunctionErrorMessage(error, data)) ?? 'Forbidden',
+    );
+  }
+
+  if (error) {
+    throw new Error(
+      (await resolveFunctionErrorMessage(error, data)) ??
+        getErrorMessage(error, 'Could not adjust fill-in credits.'),
+    );
+  }
+
+  if (data && typeof data === 'object' && 'error' in data && data.error) {
+    throw new Error(String(data.error));
+  }
+
+  return data as AdminAdjustFillInCreditsResult;
+}

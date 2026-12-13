@@ -518,6 +518,9 @@ export function AdminDashboard() {
                 professionals={data.professionals}
                 filledPlacements={data.filledPlacements ?? []}
                 onAccountDeleted={handleAccountDeleted}
+                onFillInCreditsAdjusted={() => {
+                  void load(true);
+                }}
               />
             </AdminCollapsibleSection>
           </FadeInSection>
