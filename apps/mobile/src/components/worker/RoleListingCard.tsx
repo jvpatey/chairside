@@ -16,6 +16,7 @@ import {
   formatWorkerListingCardLocation,
   resolveWorkerPostLogoStoragePath,
 } from '@/lib/workerPostLocation';
+import { IS_WEB, webOnlyStyle } from '@/lib/webPressableStyles';
 import { fontSemibold, useTheme, useThemedStyles } from '@/theme';
 
 type RoleListingCardProps = {
@@ -40,7 +41,8 @@ export function RoleListingCard({
   embedded = false,
 }: RoleListingCardProps) {
   const { colors } = useTheme();
-  const { isCompact } = useResponsiveLayout();
+  const { isCompact, isWide } = useResponsiveLayout();
+  const stretchAsGridTile = IS_WEB && isWide;
   const featuredTreatment = useFeaturedListingTreatment();
   const logoStoragePath = resolveWorkerPostLogoStoragePath(job);
   const logoUri = useClinicLogoUri(logoStoragePath);
@@ -55,6 +57,36 @@ export function RoleListingCard({
     compensation: job.compensation,
     postedAt: job.created_at,
   });
+
+  const gridTileStretchStyle = stretchAsGridTile
+    ? {
+        flex: 1,
+        alignSelf: 'stretch' as const,
+        ...webOnlyStyle({
+          height: '100%',
+          display: 'flex',
+          flexDirection: 'column',
+        } as const),
+      }
+    : null;
+  const gridTileStretchContentStyle = stretchAsGridTile
+    ? {
+        flex: 1,
+        ...webOnlyStyle({
+          display: 'flex',
+          flexDirection: 'column',
+          height: '100%',
+        } as const),
+      }
+    : null;
+  const gridTileStretchShellStyle = stretchAsGridTile
+    ? webOnlyStyle({
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        flex: 1,
+      } as const)
+    : null;
 
   const styles = useThemedStyles(({ colors }) => ({
     stretchCard: {
@@ -108,9 +140,11 @@ export function RoleListingCard({
       variant={embedded ? 'inner' : 'default'}
       onPress={onPress}
       padding="none"
-      style={styles.stretchCard}
-      cardStyle={isFeatured ? featuredTreatment.cardStyle : undefined}>
+      style={[styles.stretchCard, gridTileStretchStyle]}
+      contentStyle={gridTileStretchContentStyle ?? undefined}
+      cardStyle={[gridTileStretchShellStyle, isFeatured ? featuredTreatment.cardStyle : undefined]}>
       <BrowseListRow
+        fillHeight={stretchAsGridTile}
         avatar={
           <ClinicLogoAvatar clinicName={clinicName} logoUri={logoUri} size={44} />
         }

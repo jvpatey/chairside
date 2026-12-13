@@ -8,8 +8,11 @@ import {
   getMissingWorkerProfileFields,
   getWorkerAppliedShiftPost,
   getWorkerShiftApplication,
+  isShiftPostSaved,
   isSourcedListing,
   recordShiftPostListingView,
+  saveShiftPost,
+  unsaveShiftPost,
   ACTIVE_SHIFT_COVER_STATUSES,
   type ConfirmedFillInClinicContact,
   type LiveShiftPost,
@@ -144,7 +147,7 @@ export function WorkerShiftDetailPanel({
   onOutcome,
   onLoadError,
 }: WorkerShiftDetailPanelProps) {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const { workerProfile, isProfileComplete } = useWorkerProfile();
   const { showToast } = useToast();
   const [shift, setShift] = useState<LiveShiftPost | null>(null);
@@ -155,6 +158,8 @@ export function WorkerShiftDetailPanel({
   const [isWithdrawing, setIsWithdrawing] = useState(false);
   const [cancelSheetVisible, setCancelSheetVisible] = useState(false);
   const [clinicContact, setClinicContact] = useState<ConfirmedFillInClinicContact | null>(null);
+  const [isSaved, setIsSaved] = useState(false);
+  const [isTogglingSaved, setIsTogglingSaved] = useState(false);
 
   const styles = useThemedStyles(({ colors, spacing }) => ({
     content: { gap: spacing.lg },
@@ -209,12 +214,13 @@ export function WorkerShiftDetailPanel({
     setIsLoading(true);
     setLoadFailed(false);
     try {
-      const [liveShift, application] = user?.id
+      const [liveShift, application, saved] = user?.id
         ? await Promise.all([
             getLiveShiftPost(shiftId),
             getWorkerShiftApplication(user.id, shiftId),
+            isShiftPostSaved(user.id, shiftId).catch(() => false),
           ])
-        : [await getLiveShiftPost(shiftId), null];
+        : [await getLiveShiftPost(shiftId), null, false];
 
       let nextShift: LiveShiftPost | null = liveShift;
       if (!nextShift && application) {
@@ -237,6 +243,7 @@ export function WorkerShiftDetailPanel({
       setShift(nextShift);
       setShiftApplication(application);
       setClinicContact(contact);
+      setIsSaved(Boolean(saved));
 
       if (user?.id && liveShift) {
         void recordShiftPostListingView(shiftId).catch(() => {});
@@ -262,9 +269,31 @@ export function WorkerShiftDetailPanel({
     setShift(null);
     setShiftApplication(null);
     setClinicContact(null);
+    setIsSaved(false);
     setLoadFailed(false);
     setCancelSheetVisible(false);
   }, [shiftId]);
+
+  const handleToggleSaved = useCallback(async () => {
+    if (!user?.id || !shift || isTogglingSaved) return;
+    const nextSaved = !isSaved;
+    setIsSaved(nextSaved);
+    setIsTogglingSaved(true);
+    try {
+      if (nextSaved) await saveShiftPost(shift.id);
+      else await unsaveShiftPost(shift.id);
+      void Haptics.selectionAsync();
+      onUpdated?.();
+    } catch (error) {
+      setIsSaved(!nextSaved);
+      Alert.alert(
+        'Could not update saved fill-in',
+        error instanceof Error ? error.message : 'Please try again.',
+      );
+    } finally {
+      setIsTogglingSaved(false);
+    }
+  }, [isSaved, isTogglingSaved, onUpdated, shift, user?.id]);
 
   const handleRequestCover = useCallback(() => {
     if (!shift) return;
@@ -441,7 +470,9 @@ export function WorkerShiftDetailPanel({
         ? Boolean(shiftApplication && canWorkerHideApplication(shiftApplication))
         : false;
 
-  const footerAction = sourced ? (
+  const canSave = Boolean(user?.id) && profile?.role === 'worker' && isShiftOpen;
+
+  const primaryFooter = sourced ? (
     <SourcedListingContactActions contact={shift} sections="buttons" />
   ) : applicationView.kind === 'none' ? (
     <OnboardingButton
@@ -472,6 +503,23 @@ export function WorkerShiftDetailPanel({
   ) : canHide ? (
     <OnboardingButton label="Remove from list" variant="ghost" onPress={handleHideFromList} />
   ) : null;
+
+  const saveButton = canSave ? (
+    <OnboardingButton
+      label={isSaved ? 'Saved' : 'Save'}
+      variant="ghost"
+      disabled={isTogglingSaved}
+      onPress={() => void handleToggleSaved()}
+    />
+  ) : null;
+
+  const footerAction =
+    primaryFooter || saveButton ? (
+      <>
+        {primaryFooter}
+        {saveButton}
+      </>
+    ) : null;
 
   const clinicPress =
     !sourced && shift.clinic_id

@@ -39,14 +39,29 @@ export function CoverageCardGrid({
     cell: {
       width: '100%' as const,
       minWidth: 0,
+      ...(useWebGrid
+        ? webOnlyStyle({
+            height: '100%',
+            display: 'flex',
+            flexDirection: 'column',
+            alignSelf: 'stretch',
+          } as ViewStyle)
+        : {}),
     },
+    cellChild: useWebGrid
+      ? webOnlyStyle({
+          flex: 1,
+          height: '100%',
+          alignSelf: 'stretch',
+        } as ViewStyle)
+      : {},
   }));
 
   const gridLayoutStyle: ViewStyle = useWebGrid
     ? webOnlyStyle({
         display: 'grid',
         gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-        alignItems: 'start',
+        alignItems: 'stretch',
         transitionProperty: 'grid-template-columns',
         transitionDuration: webMotion.normal,
         transitionTimingFunction: webMotion.easingOut,
@@ -60,9 +75,11 @@ export function CoverageCardGrid({
       {items.map((child, index) => (
         <View key={child.key ?? index} style={styles.cell}>
           {index < maxAnimatedItems ? (
-            <FadeInSection delayMs={index * 40}>{child}</FadeInSection>
+            <FadeInSection delayMs={index * 40} style={styles.cellChild}>
+              {child}
+            </FadeInSection>
           ) : (
-            child
+            <View style={styles.cellChild}>{child}</View>
           )}
         </View>
       ))}

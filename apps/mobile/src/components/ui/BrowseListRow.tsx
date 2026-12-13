@@ -74,6 +74,8 @@ type BrowseListRowProps = {
   pressScope?: 'row' | 'header';
   /** Skip outer row padding when the parent shell already provides inset. */
   paddingless?: boolean;
+  /** Stretch inside a grid tile — pin the content band to the card bottom. */
+  fillHeight?: boolean;
 };
 
 export function BrowseListRow({
@@ -104,6 +106,7 @@ export function BrowseListRow({
   layout = 'split',
   pressScope = 'row',
   paddingless = false,
+  fillHeight = false,
 }: BrowseListRowProps) {
   const { colors } = useTheme();
   const isSplit = layout === 'split';
@@ -121,6 +124,48 @@ export function BrowseListRow({
       trailing ||
       contentAccessory,
     );
+
+  const titleLineHeight = compact ? 21 : isSplit ? 23 : 22;
+  const containerFillHeightStyle = fillHeight
+    ? {
+        flex: 1,
+        alignSelf: 'stretch' as const,
+        ...webOnlyStyle({
+          height: '100%',
+          display: 'flex',
+          flexDirection: 'column',
+        } as const),
+      }
+    : null;
+  const splitFillColumnStyle =
+    fillHeight && isSplit
+      ? {
+          flex: 1,
+          alignSelf: 'stretch' as const,
+          width: '100%' as const,
+          gap: 8,
+          ...webOnlyStyle({
+            display: 'flex',
+            flexDirection: 'column',
+            minHeight: 0,
+            height: '100%',
+          } as const),
+        }
+      : null;
+  const contentBandFillStyle =
+    fillHeight && isSplit
+      ? ({
+          flex: 1,
+          marginTop: 0,
+          padding: 12,
+          justifyContent: 'flex-start' as const,
+          ...webOnlyStyle({
+            minHeight: 0,
+          } as const),
+        } as const)
+      : null;
+  const headerRowFillStyle = fillHeight ? { gap: 12 } : null;
+  const contentSectionFillStyle = fillHeight && isSplit ? { gap: 8 } : null;
 
   const styles = useThemedStyles(({ colors, spacing, typography }) => ({
     container: {
@@ -194,7 +239,7 @@ export function BrowseListRow({
     title: {
       ...typography.body,
       fontSize: compact ? 16 : isSplit ? 18 : 17,
-      lineHeight: compact ? 21 : isSplit ? 23 : 22,
+      lineHeight: titleLineHeight,
       fontWeight: '700',
       letterSpacing: -0.3,
       color: colors.labelPrimary,
@@ -488,7 +533,7 @@ export function BrowseListRow({
       <View style={styles.contentAccessoryCol}>{contentAccessory}</View>
     </View>
   ) : (
-    <View style={styles.contentSection}>{splitDetails}</View>
+    <View style={[styles.contentSection, contentSectionFillStyle]}>{splitDetails}</View>
   );
 
   const splitTrailingColumn = showChevron ? (
@@ -547,7 +592,7 @@ export function BrowseListRow({
   );
 
   const splitHeaderBlock = (
-    <View style={styles.headerRow}>
+    <View style={[styles.headerRow, headerRowFillStyle]}>
       {avatar}
       <View style={styles.headerBody}>
         {splitHeaderPrimary}
@@ -560,7 +605,7 @@ export function BrowseListRow({
   const useHeaderPress = pressScope === 'header' && Boolean(onPress) && isSplit;
 
   const splitLayout = (
-    <>
+    <View style={splitFillColumnStyle}>
       {useHeaderPress ? (
         <Pressable
           accessibilityRole="button"
@@ -578,9 +623,11 @@ export function BrowseListRow({
       ) : (
         splitHeaderBlock
       )}
-      {hasContentSection ? <View style={styles.contentBand}>{splitContentSection}</View> : null}
+      {hasContentSection ? (
+        <View style={[styles.contentBand, contentBandFillStyle]}>{splitContentSection}</View>
+      ) : null}
       {action ? <View style={styles.rowAction}>{action}</View> : null}
-    </>
+    </View>
   );
 
   const stackedStatusFooter =
@@ -628,7 +675,16 @@ export function BrowseListRow({
   const rowBody = content;
 
   if (!onPress || useHeaderPress) {
-    return <View style={[styles.container, paddingless && styles.containerPaddingless]}>{rowBody}</View>;
+    return (
+      <View
+        style={[
+          styles.container,
+          paddingless && styles.containerPaddingless,
+          containerFillHeightStyle,
+        ]}>
+        {rowBody}
+      </View>
+    );
   }
 
   return (
@@ -641,6 +697,7 @@ export function BrowseListRow({
       style={({ pressed, hovered }) => [
         styles.container,
         paddingless && styles.containerPaddingless,
+        containerFillHeightStyle,
         webHover(hovered, pressed, styles.rowHovered),
         pressed && styles.rowPressed,
       ]}
